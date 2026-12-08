@@ -3,10 +3,10 @@ from datetime import date
 
 import pytest
 
-from app.schemas import AssetKind
+from app.lists import BUILTIN_KINDS
 from app.templates_data import TEMPLATES, TASK_DESCRIPTIONS, TASK_TITLES_IT
 
-KINDS = list(AssetKind.__args__)
+KINDS = [k[0] for k in BUILTIN_KINDS]
 
 
 def test_every_kind_has_an_entry():

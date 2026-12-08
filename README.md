@@ -58,7 +58,9 @@ solved on the NAS with Tailscale or the reverse proxy (see below).
   * **Files** on things, tasks, history entries and warranties
 * **Templates**: one click fills a new thing with typical components and tasks
   (house basics, heat pump, ventilation, garden, EV, petrol/diesel car, boat, cabin).
-  Edit or add bundles in `backend/app/templates_data.py`.
+  Edit, add, hide or reorder them, and the **types of thing**, in TotalMant Admin → *Default lists*
+  (all three languages). The built-in ones come from `backend/app/templates_data.py`: untouched ones
+  follow code updates, ones changed in the console stay as you left them until "Reset to original".
 * **Mark as done**: logs date, cost, notes and receipts; the next due date is counted
   from the day it was actually done.
 * **Overview**: overdue, due soon, next 60 days, cost this year, recent work.

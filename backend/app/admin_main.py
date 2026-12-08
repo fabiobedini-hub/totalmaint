@@ -9,6 +9,7 @@ TotalMaint, but:
 Run locally:   python -m uvicorn app.admin_main:app --port 8001   (from the backend folder)
 """
 import gzip
+import json
 import ipaddress
 import os
 import platform
@@ -22,6 +23,8 @@ from pathlib import Path
 from typing import Optional
 
 import jwt
+from contextlib import asynccontextmanager
+
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -29,20 +32,30 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import events
+from . import events, lists
 from . import models as m
 from .api import _new_reset, _purge_asset, signup_settings
 from .config import (ADMIN_ALLOW_NETS, ADMIN_DIR, ADMIN_PASSWORD, ADMIN_SESSION_HOURS, ADMINER_URL, APP_VERSION,
                      BACKUP_DIR, DATABASE_URL, INVITE_DAYS, PUBLIC_URL, RESET_HOURS, SECRET_KEY, SMTP_FROM,
                      SMTP_HOST, SMTP_PORT, SMTP_USER, UPLOAD_DIR)
-from .db import get_db
+from .db import Base, SessionLocal, engine, get_db
 from .permissions import memberships_of
 from .reminders import send_mail
 
 COOKIE = "tm_admin"
 STARTED = datetime.now(timezone.utc)
 
-app = FastAPI(title="TotalMant Admin", version=APP_VERSION, docs_url=None, redoc_url=None, openapi_url=None)
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    # The app normally prepares the database; this covers the console starting first (new tables only).
+    Base.metadata.create_all(engine)
+    with SessionLocal() as db:
+        lists.seed(db)
+    yield
+
+
+app = FastAPI(title="TotalMant Admin", version=APP_VERSION, docs_url=None, redoc_url=None, openapi_url=None,
+              lifespan=lifespan)
 router = APIRouter(prefix="/api")
 
 
@@ -558,6 +571,257 @@ def new_code(_: bool = Depends(admin_session)):
     return {"code": "-".join("".join(secrets.choice(alphabet) for _ in range(4)) for _ in range(2))}
 
 
+# ---------------------------------------------------------------- default lists: types of thing and templates
+def _kind_out(k: m.ThingKind, used: int, templates: int) -> dict:
+    return {"key": k.key, "name": {"en": k.name_en, "no": k.name_no, "it": k.name_it}, "icon": k.icon,
+            "position": k.position, "active": k.active, "builtin": k.builtin, "customized": k.customized,
+            "things": used, "templates": templates}
+
+
+def _tpl_row(t: m.TemplateDef, used: int = 0) -> dict:
+    d = lists.template_data(t)
+    return {"id": t.id, "key": t.key, "kind": t.kind, "name": d["name"], "position": t.position, "active": t.active,
+            "builtin": t.builtin, "customized": t.customized, "components": len(d["components"]),
+            "tasks": len(d["tasks"]), "updated_at": t.updated_at.isoformat() + "Z" if t.updated_at else None}
+
+
+def _ordered_kinds(db: Session) -> list[m.ThingKind]:
+    return list(db.scalars(select(m.ThingKind).order_by(m.ThingKind.position, m.ThingKind.key)))
+
+
+@router.get("/lists")
+def default_lists(_: bool = Depends(admin_session), db: Session = Depends(get_db)):
+    used = dict(db.execute(select(m.Asset.kind, func.count(m.Asset.id)).group_by(m.Asset.kind)).all())
+    tpls = list(db.scalars(select(m.TemplateDef).order_by(m.TemplateDef.position, m.TemplateDef.id)))
+    per_kind: dict[str, int] = {}
+    for t in tpls:
+        per_kind[t.kind] = per_kind.get(t.kind, 0) + 1
+    return {"kinds": [_kind_out(k, used.get(k.key, 0), per_kind.get(k.key, 0)) for k in _ordered_kinds(db)],
+            "templates": [_tpl_row(t) for t in tpls], "icons": list(lists.ICONS), "units": list(lists.UNITS)}
+
+
+class Names(BaseModel):
+    en: str = Field(default="", max_length=60)
+    no: str = Field(default="", max_length=60)
+    it: str = Field(default="", max_length=60)
+
+
+class KindIn(BaseModel):
+    key: str = ""  # only when creating
+    name: Names
+    icon: str = "other"
+    active: bool = True
+
+
+def _kind(db: Session, key: str) -> m.ThingKind:
+    k = db.get(m.ThingKind, key)
+    if k is None:
+        raise HTTPException(404, "Type not found")
+    return k
+
+
+def _apply_kind(k: m.ThingKind, body: KindIn) -> None:
+    if not body.name.en.strip():
+        raise HTTPException(400, "The English name is required")
+    if body.icon not in lists.ICONS:
+        raise HTTPException(400, "Unknown icon")
+    k.name_en, k.name_no, k.name_it = body.name.en.strip(), body.name.no.strip(), body.name.it.strip()
+    k.icon, k.active = body.icon, body.active
+
+
+@router.post("/kinds")
+def create_kind(body: KindIn, _: bool = Depends(admin_session), db: Session = Depends(get_db)):
+    key = body.key.strip().lower()
+    if not lists.KEY_RE.match(key):
+        raise HTTPException(400, "The code may only use a–z, 0–9 and _ (max 30)")
+    if db.get(m.ThingKind, key):
+        raise HTTPException(400, "That code is already in use")
+    k = m.ThingKind(key=key, builtin=False, customized=False,
+                    position=max([x.position for x in _ordered_kinds(db)] or [0]) + 1)
+    _apply_kind(k, body)
+    db.add(k)
+    events.log(db, "admin", f"Added type of thing {key}")
+    db.commit()
+    return {"ok": True, "key": key}
+
+
+@router.put("/kinds/{key}")
+def update_kind(key: str, body: KindIn, _: bool = Depends(admin_session), db: Session = Depends(get_db)):
+    k = _kind(db, key)
+    before = (k.name_en, k.name_no, k.name_it, k.icon)
+    _apply_kind(k, body)
+    if k.builtin and before != (k.name_en, k.name_no, k.name_it, k.icon):
+        k.customized = True
+    events.log(db, "admin", f"Changed type of thing {key}" + ("" if k.active else " (hidden)"))
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/kinds/{key}")
+def delete_kind(key: str, _: bool = Depends(admin_session), db: Session = Depends(get_db)):
+    k = _kind(db, key)
+    if k.builtin:
+        raise HTTPException(400, "Built-in entries can be hidden, not deleted")
+    if db.scalar(select(func.count(m.Asset.id)).where(m.Asset.kind == key)):
+        raise HTTPException(400, "Things of this type exist: hide it instead")
+    if db.scalar(select(func.count(m.TemplateDef.id)).where(m.TemplateDef.kind == key)):
+        raise HTTPException(400, "This type still has templates: move or delete them first")
+    db.delete(k)
+    events.log(db, "admin", f"Deleted type of thing {key}")
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/kinds/{key}/reset")
+def reset_kind(key: str, _: bool = Depends(admin_session), db: Session = Depends(get_db)):
+    k = _kind(db, key)
+    b = lists._builtin_kind(key)
+    if b is None:
+        raise HTTPException(400, "Only built-in entries have an original")
+    for f, v in b.items():
+        setattr(k, f, v)
+    k.customized, k.active = False, True
+    events.log(db, "admin", f"Type of thing {key} reset to the original")
+    db.commit()
+    return {"ok": True}
+
+
+class MoveIn(BaseModel):
+    up: bool
+
+
+def _swap(items: list, i: int, up: bool) -> bool:
+    j = i - 1 if up else i + 1
+    if i < 0 or j < 0 or j >= len(items):
+        return False
+    for n, x in enumerate(items):  # renumber first, so equal positions can't block the move
+        x.position = n
+    items[i].position, items[j].position = j, i
+    for x in (items[i], items[j]):
+        if x.builtin:
+            x.customized = True
+    return True
+
+
+@router.post("/kinds/{key}/move")
+def move_kind(key: str, body: MoveIn, _: bool = Depends(admin_session), db: Session = Depends(get_db)):
+    items = _ordered_kinds(db)
+    _swap(items, next((i for i, x in enumerate(items) if x.key == key), -1), body.up)
+    db.commit()
+    return {"ok": True}
+
+
+def _tpl(db: Session, tpl_id: int) -> m.TemplateDef:
+    t = db.get(m.TemplateDef, tpl_id)
+    if t is None:
+        raise HTTPException(404, "Template not found")
+    return t
+
+
+@router.get("/templates/{tpl_id}")
+def get_template(tpl_id: int, _: bool = Depends(admin_session), db: Session = Depends(get_db)):
+    t = _tpl(db, tpl_id)
+    return {**_tpl_row(t), "data": lists.template_data(t), "has_original": lists.builtin_template(t.key) is not None}
+
+
+class TemplateIn(BaseModel):
+    kind: str
+    active: bool = True
+    data: dict
+
+
+def _clean(db: Session, body: TemplateIn) -> str:
+    if db.get(m.ThingKind, body.kind) is None:
+        raise HTTPException(400, "Unknown type of thing")
+    try:
+        return json.dumps(lists.clean_template(body.data), ensure_ascii=False)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
+def _last_position(db: Session, kind: str) -> int:
+    return (db.scalar(select(func.max(m.TemplateDef.position)).where(m.TemplateDef.kind == kind)) or 0) + 1
+
+
+@router.post("/templates")
+def create_template(body: TemplateIn, _: bool = Depends(admin_session), db: Session = Depends(get_db)):
+    data = _clean(db, body)
+    name = json.loads(data)["name"]["en"]
+    t = m.TemplateDef(key=lists.new_template_key(db, body.kind, name), kind=body.kind, data=data,
+                      position=_last_position(db, body.kind), active=body.active, builtin=False, customized=False)
+    db.add(t)
+    db.flush()
+    events.log(db, "admin", f"Added template {name} ({body.kind})")
+    db.commit()
+    return {"ok": True, "id": t.id}
+
+
+@router.put("/templates/{tpl_id}")
+def update_template(tpl_id: int, body: TemplateIn, _: bool = Depends(admin_session), db: Session = Depends(get_db)):
+    t = _tpl(db, tpl_id)
+    data = _clean(db, body)
+    if data != t.data or body.kind != t.kind:
+        if body.kind != t.kind:
+            t.position = _last_position(db, body.kind)
+        t.data, t.kind = data, body.kind
+        lists.touch(t)
+    t.active = body.active
+    events.log(db, "admin", f"Changed template {json.loads(data)['name']['en']}" + ("" if t.active else " (hidden)"))
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/templates/{tpl_id}/copy")
+def copy_template(tpl_id: int, _: bool = Depends(admin_session), db: Session = Depends(get_db)):
+    t = _tpl(db, tpl_id)
+    d = lists.template_data(t)
+    d["name"] = {k: (f"{v} (2)" if v else v) for k, v in d["name"].items()}
+    c = m.TemplateDef(key=lists.new_template_key(db, t.kind, d["name"]["en"]), kind=t.kind,
+                      data=json.dumps(d, ensure_ascii=False), position=_last_position(db, t.kind),
+                      active=False, builtin=False, customized=False)  # hidden until it has been edited
+    db.add(c)
+    db.flush()
+    events.log(db, "admin", f"Copied template {d['name']['en']}")
+    db.commit()
+    return {"ok": True, "id": c.id}
+
+
+@router.delete("/templates/{tpl_id}")
+def delete_template(tpl_id: int, _: bool = Depends(admin_session), db: Session = Depends(get_db)):
+    t = _tpl(db, tpl_id)
+    if t.builtin:
+        raise HTTPException(400, "Built-in entries can be hidden, not deleted")
+    name = lists.template_data(t)["name"]["en"]
+    db.delete(t)
+    events.log(db, "admin", f"Deleted template {name}")
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/templates/{tpl_id}/reset")
+def reset_template(tpl_id: int, _: bool = Depends(admin_session), db: Session = Depends(get_db)):
+    t = _tpl(db, tpl_id)
+    b = lists.builtin_template(t.key)
+    if b is None:
+        raise HTTPException(400, "Only built-in entries have an original")
+    kind, pos, tpl = b
+    t.kind, t.position, t.data = kind, pos, json.dumps(tpl["data"], ensure_ascii=False)
+    t.customized, t.active, t.updated_at = False, True, datetime.utcnow()
+    events.log(db, "admin", f"Template {tpl['data']['name']['en']} reset to the original")
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/templates/{tpl_id}/move")
+def move_template(tpl_id: int, body: MoveIn, _: bool = Depends(admin_session), db: Session = Depends(get_db)):
+    t = _tpl(db, tpl_id)
+    items = list(db.scalars(select(m.TemplateDef).where(m.TemplateDef.kind == t.kind)
+                            .order_by(m.TemplateDef.position, m.TemplateDef.id)))
+    _swap(items, items.index(t), body.up)
+    db.commit()
+    return {"ok": True}
+
+
 # ---------------------------------------------------------------- backups
 def _sqlite_path() -> Optional[Path]:
     if DATABASE_URL.startswith("sqlite:///"):
@@ -620,7 +884,8 @@ TABLES = [("users", m.User), ("groups", m.Group), ("memberships", m.Membership),
           ("invitations", m.Invitation), ("assets", m.Asset), ("components", m.Component), ("tasks", m.Task),
           ("completions", m.Completion), ("spare_parts", m.SparePart), ("purchases", m.Purchase),
           ("warranties", m.Warranty), ("vendors", m.Vendor), ("attachments", m.Attachment),
-          ("counter_readings", m.CounterReading), ("password_resets", m.PasswordReset), ("events", m.Event)]
+          ("counter_readings", m.CounterReading), ("password_resets", m.PasswordReset), ("events", m.Event),
+          ("thing_kinds", m.ThingKind), ("template_defs", m.TemplateDef)]
 
 
 @router.get("/system")

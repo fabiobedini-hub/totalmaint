@@ -2,6 +2,14 @@
 
 Una riga per ogni modifica pubblicata. La più recente in alto.
 
+## 0.6.0 – 2026-12-08
+- **Liste predefinite in TotalMant Admin** (nuova voce nel menu): si possono modificare i **tipi di oggetto** (casa, auto, barca …) e i **modelli** di attività senza toccare il codice, in italiano, inglese e norvegese.
+- Tipi di oggetto: nuovo tipo (codice, nome nelle tre lingue, icona), rinomina, cambia icona, ordine (frecce su/giù), nascondi. Un tipo nascosto resta sugli oggetti che già lo hanno ma non si può scegliere per quelli nuovi. Si elimina solo un tipo aggiunto da te e non usato.
+- Modelli: nuovo modello, modifica (nome, tipo, componenti, attività con intervallo, componente, data fissa stagionale e descrizione), copia, ordine, nascondi, elimina (solo quelli aggiunti da te). Le attività già create nelle famiglie non cambiano.
+- I modelli e i tipi di TotalMaint restano "originali" e seguono gli aggiornamenti dell'app finché non li modifichi; dopo restano come li hai lasciati, con **Ripristina originale** per tornare alla versione dell'app. Si possono nascondere, non eliminare.
+- Nell'app, l'elenco dei tipi e i modelli arrivano ora dal database (`/api/kinds`). Nuove tabelle `thing_kinds` e `template_defs`, create e riempite da sole al primo avvio: non serve fare niente sul NAS oltre al solito aggiornamento.
+- Data fissa 29 febbraio: negli anni non bisestili diventa il 28.
+
 ## 0.5.2 – 2026-11-06
 - **Tornare indietro**: in alto nella pagina di un'attività, di un oggetto o di un fornitore c'è ora una freccia (‹ Polar). Anche il tasto **Esc** torna indietro.
 - Si torna alla pagina da cui si era arrivati (Panoramica, Calendario, l'oggetto …). Se la pagina è stata aperta direttamente da un link o da un'e-mail, si sale di un livello (attività → oggetto → Oggetti).

@@ -25,7 +25,7 @@ from .services import (asset_total_cost, calendar_events, completion_out, part_o
 from .permissions import (ALL, PERMISSIONS, Ctx, clean, group_asset_ids, group_ctx, memberships_of, new_group,
                           require)
 from .reminders import send_invitation, send_password_reset
-from .templates_data import find_template, list_templates, task_description, task_title
+from . import lists
 
 router = APIRouter(prefix="/api")
 
@@ -639,9 +639,16 @@ def list_assets(ctx: Ctx = Depends(group_ctx), db: Session = Depends(get_db)):
     return out
 
 
+def _check_kind(db: Session, kind: str, current: Optional[str] = None) -> None:
+    """The type must be in the list from TotalMant Admin (a hidden type is fine for a thing that already has it)."""
+    if not lists.kind_allowed(db, kind, current):
+        raise HTTPException(400, "Unknown type of thing")
+
+
 @router.post("/assets", response_model=s.AssetOut)
 def create_asset(body: s.AssetIn, ctx: Ctx = Depends(require("assets.create")), db: Session = Depends(get_db)):
     user = ctx.user
+    _check_kind(db, body.kind)
     data = body.model_dump()
     value = data.pop("counter_value")
     asset = m.Asset(group_id=ctx.group.id, **data)
@@ -678,6 +685,7 @@ def update_asset(asset_id: int, body: s.AssetIn, ctx: Ctx = Depends(require("ass
                  db: Session = Depends(get_db)):
     user = ctx.user
     a = _asset(db, ctx, asset_id)
+    _check_kind(db, body.kind, a.kind)
     data = body.model_dump()
     value = data.pop("counter_value")
     for k, v in data.items():
@@ -1205,10 +1213,17 @@ def delete_attachment(attachment_id: int, ctx: Ctx = Depends(require("attachment
     return {"ok": True}
 
 
-# =============================== templates ===============================
+# =============================== types of thing & templates ===============================
+@router.get("/kinds")
+def get_kinds(user: m.User = Depends(current_user), db: Session = Depends(get_db)):
+    """The types of thing in the user's language, in the order set in TotalMant Admin.
+    Hidden types (active = false) are there so things that have one still show its name; don't offer them."""
+    return lists.kinds(db, user.lang)
+
+
 @router.get("/templates")
-def get_templates(kind: str, user: m.User = Depends(current_user)):
-    return list_templates(kind, user.lang)
+def get_templates(kind: str, user: m.User = Depends(current_user), db: Session = Depends(get_db)):
+    return lists.list_templates(db, kind, user.lang)
 
 
 @router.post("/assets/{asset_id}/apply-template")
@@ -1217,7 +1232,7 @@ def apply_template(asset_id: int, key: str = Query(...), start: Optional[date] =
     """Create the template's components and tasks on the asset. Existing items with the same name are reused."""
     user = ctx.user
     asset = _asset(db, ctx, asset_id)
-    tpl = find_template(key)
+    tpl = lists.find_template(db, key)
     if tpl is None:
         raise HTTPException(404, "Template not found")
     lang = norm(user.lang)
@@ -1225,38 +1240,49 @@ def apply_template(asset_id: int, key: str = Query(...), start: Optional[date] =
 
     existing_components = {c.name.lower(): c for c in asset.components}
     comp_by_key: dict[str, m.Component] = {}
-    for ckey, names in tpl["components"].items():
-        name = names.get(lang) or names["en"]
+    for c in tpl["components"]:
+        name = c["name"].get(lang) or c["name"]["en"]
         comp = existing_components.get(name.lower())
         if comp is None:
             comp = m.Component(asset_id=asset.id, name=name)
             db.add(comp)
             db.flush()
-        comp_by_key[ckey] = comp
+            existing_components[name.lower()] = comp
+        comp_by_key[c["key"]] = comp
 
     existing_tasks = {t.title.lower() for t in asset.tasks}
     created = 0
     for task in tpl["tasks"]:
-        value, unit, ckey, *season = task[2:]
-        title = task_title(task, lang)
+        unit, season = task["unit"], task.get("season")
+        title = lists.task_text(task, "title", lang)
         due = start
         if season:  # seasonal job: next occurrence of that day of the year
-            month, day = map(int, season[0].split("-"))
-            due = date(start.year, month, day)
+            month, day = map(int, season.split("-"))
+            due = _day_in_year(start.year, month, day)
             if due < start - timedelta(days=30):  # just passed (within a month) = still to do now
-                due = date(start.year + 1, month, day)
+                due = _day_in_year(start.year + 1, month, day)
         if title.lower() in existing_tasks:
             continue
+        existing_tasks.add(title.lower())
+        ckey = task.get("component")
         db.add(m.Task(
-            asset_id=asset.id, title=title, description=task_description(task, lang),
-            interval_value=value, interval_unit=unit,
-            component_id=comp_by_key[ckey].id if ckey else None,
+            asset_id=asset.id, title=title, description=lists.task_text(task, "description", lang),
+            interval_value=task["every"], interval_unit=unit,
+            component_id=comp_by_key[ckey].id if ckey in comp_by_key else None,
             next_due=due, remind_days_before=14 if season else 7 if unit in ("months", "years") else 1,
             created_by_id=user.id,
         ))
         created += 1
     db.commit()
     return {"tasks_created": created, "components": len(comp_by_key)}
+
+
+def _day_in_year(year: int, month: int, day: int) -> date:
+    """29 February falls back to the 28th in other years."""
+    try:
+        return date(year, month, day)
+    except ValueError:
+        return date(year, month, day - 1)
 
 
 # =============================== dashboard & calendar ===============================

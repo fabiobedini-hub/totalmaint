@@ -49,6 +49,19 @@ const SERVER_ERRORS = [
   [/^Backup failed: (.*)$/s, (m) => T("err_backup", m[1])],
   [/^Bad file name$/, () => T("err_bad_name")],
   [/^Backup not found$/, () => T("err_no_backup")],
+  [/^Type not found$/, () => T("err_no_type")],
+  [/^Template not found$/, () => T("err_no_template")],
+  [/^The English name is required$/, () => T("err_en_name")],
+  [/^The code may only use/, () => T("err_key")],
+  [/^That code is already in use$/, () => T("err_key_used")],
+  [/^Built-in entries can be hidden, not deleted$/, () => T("err_builtin_delete")],
+  [/^Things of this type exist/, () => T("err_kind_used")],
+  [/^This type still has templates/, () => T("err_kind_templates")],
+  [/^Unknown type of thing$/, () => T("err_unknown_kind")],
+  [/^A template needs at least one task$/, () => T("err_no_tasks")],
+  [/^(Name|Component \d+|Task \d+): the English text is required$/, (m) => T("err_en_text", m[1].replace(/^Name$/, T("tpl_name")).replace(/^Component/, T("component")).replace(/^Task/, T("task")))],
+  [/^Task (\d+): 'every' must be/, (m) => T("err_every", m[1])],
+  [/^Task (\d+): the fixed date/, (m) => T("err_season", m[1])],
   [/^(.+) is the only owner of (.+), which has other members/s, (m) => ADMIN_I18N[LANG].err_only_owner ? T("err_only_owner", m[1], m[2]) : m[0]],
 ];
 function trError(msg) {
@@ -99,6 +112,10 @@ const I = {
   key: svg('<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/>'),
   arrow: svg('<path d="M5 12h14M13 6l6 6-6 6"/>'),
   ext: svg('<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>'),
+  lists: svg('<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01" stroke-width="2.6"/>'),
+  up: svg('<path d="m6 15 6-6 6 6"/>'),
+  down: svg('<path d="m6 9 6 6 6-6"/>'),
+  trash: svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
 };
 
 async function api(path, { method = "GET", body } = {}) {
@@ -178,10 +195,10 @@ const feed = (list, empty = T("nothing_yet")) => list.length
 const state = { authed: null, dash: null, timer: null, countdown: 60 };
 const NAV = [
   ["#/", "nav_dash", "dash"], ["#/families", "nav_families", "family"], ["#/users", "nav_users", "users"],
-  ["#/invitations", "nav_invites", "invite"], ["#/mail", "nav_mail", "mail"], ["#/settings", "nav_settings", "settings"],
+  ["#/invitations", "nav_invites", "invite"], ["#/mail", "nav_mail", "mail"], ["#/lists", "nav_lists", "lists"], ["#/settings", "nav_settings", "settings"],
 ];
 const NAV_SYS = [["#/backups", "nav_backups", "backup"], ["#/database", "nav_database", "db"], ["#/log", "nav_log", "log"], ["#/system", "nav_system", "info"]];
-const TITLES = { "": "nav_dash", families: "nav_families", users: "nav_users", invitations: "nav_invites", mail: "nav_mail",
+const TITLES = { "": "nav_dash", families: "nav_families", users: "nav_users", invitations: "nav_invites", mail: "nav_mail", lists: "nav_lists",
   settings: "nav_settings", backups: "nav_backups", database: "nav_database", log: "nav_log", system: "nav_system" };
 
 async function render() {
@@ -201,13 +218,21 @@ async function render() {
   try {
     $(".top .refresh").hidden = route !== "";
     const page = { "": pageDash, families: id ? (el) => pageFamily(el, Number(id)) : pageFamilies, users: pageUsers,
+      lists: id ? (el) => pageTemplate(el, id) : pageLists,
       invitations: pageInvites, mail: pageMail, settings: pageSettings, backups: pageBackups, database: pageDatabase,
       log: pageLog, system: pageSystem }[route];
     if (!page) { location.hash = "#/"; return; }
     await page(main);
   } catch (e) { main.innerHTML = `<div class="panel"><div class="empty">${esc(e.message)}</div></div>`; }
 }
-window.addEventListener("hashchange", () => { closeModal(); render(); window.scrollTo(0, 0); });
+let lastHash = location.hash;
+window.addEventListener("hashchange", () => {
+  // unsaved template: ask before leaving the editor
+  if (state.dirty && !confirm(T("leave_unsaved"))) { history.replaceState(null, "", lastHash); return; }
+  state.dirty = false; lastHash = location.hash;
+  closeModal(); render(); window.scrollTo(0, 0);
+});
+window.addEventListener("beforeunload", (e) => { if (state.dirty) { e.preventDefault(); e.returnValue = ""; } });
 
 function renderShell() {
   const link = ([h, l, i]) => `<a href="${h}">${I[i]}<span>${esc(T(l))}</span>${h === "#/invitations" ? `<span class="badge" id="badgeInv" hidden></span>` : ""}</a>`;
@@ -369,9 +394,11 @@ async function pageFamilies(main) {
 }
 
 async function pageFamily(main, id) {
-  const f = await api(`/families/${id}`);
+  const [f, lists] = await Promise.all([api(`/families/${id}`), state.lists ? Promise.resolve(state.lists) : api("/lists")]);
+  state.lists = lists;
   const c = f.counts;
-  const kinds = Object.entries(c.things_by_kind).map(([k, v]) => `${v} ${esc(T(`thing_${k}`))}`).join(", ");
+  const kindName = (k) => { const nm = lists.kinds.find((x) => x.key === k)?.name; return nm ? (nm[LANG] || nm.en) : k; };
+  const kinds = Object.entries(c.things_by_kind).map(([k, v]) => `${v} ${esc(kindName(k))}`).join(", ");
   $(".top h1").textContent = f.name;
   main.innerHTML = `<a class="crumb" href="#/families">← ${esc(T("families"))}</a>
     <div class="headline"><h2>${esc(f.name)}</h2><span class="muted">${esc(T("created_on", day(f.created_at)))}</span><span class="grow" style="flex:1"></span>
@@ -510,6 +537,231 @@ async function pageSettings(main) {
   $("#env")?.addEventListener("click", async () => {
     try { await api("/settings/signup", { method: "PUT", body: { mode: "env" } }); toast(T("env_now")); render(); } catch (e) { fail(e); }
   });
+}
+
+// ---------------------------------------------------------------- default lists: types of thing and templates
+const nm3 = (o) => (o?.[LANG] || o?.en || "");
+const ICON_LABEL = (k) => ({ home: "🏠", car: "🚗", boat: "⛵", cabin: "🛖", bicycle: "🚲", motorcycle: "🏍", scooter: "🛴", other: "▫️" }[k] || "▫️");
+function statePills(x) {
+  const p = [];
+  if (!x.active) p.push(`<span class="pill warn">${esc(T("hidden"))}</span>`);
+  if (!x.builtin) p.push(`<span class="pill ok">${esc(T("added_here"))}</span>`);
+  else if (x.customized) p.push(`<span class="pill">${esc(T("changed"))}</span>`);
+  else p.push(`<span class="pill muted-pill">${esc(T("original"))}</span>`);
+  return p.join("");
+}
+const otherNames = (o) => LANGS.filter((l) => l !== LANG && o[l]).map((l) => `${l.toUpperCase()} ${esc(o[l])}`).join(" · ");
+
+async function pageLists(main) {
+  const d = await api("/lists");
+  state.lists = d;
+  const filter = state.tplKind || "";
+  const kindOf = Object.fromEntries(d.kinds.map((k) => [k.key, k]));
+  const tpls = d.templates.filter((t) => !filter || t.kind === filter)
+    .sort((a, b) => d.kinds.findIndex((k) => k.key === a.kind) - d.kinds.findIndex((k) => k.key === b.kind) || a.position - b.position || a.id - b.id);
+  const moveBtns = (attr, id) => `<span class="mv"><button class="iconbtn" data-${attr}-up="${esc(id)}" title="${esc(T("move_up"))}">${I.up}</button><button class="iconbtn" data-${attr}-down="${esc(id)}" title="${esc(T("move_down"))}">${I.down}</button></span>`;
+  main.innerHTML = `<p class="lead">${T("lists_lead")}</p>
+    <section class="panel"><header><h2>${esc(T("kinds_title"))}</h2><span class="sub">${esc(T("kinds_sub"))}</span><span class="grow"></span>
+      <button class="btn small primary" id="addKind">${I.plus}${esc(T("add_kind"))}</button></header>
+      <div class="tablewrap"><table class="t"><thead><tr><th></th><th>${esc(T("name"))}</th><th>${esc(T("code_key"))}</th>
+        <th class="num">${esc(T("things"))}</th><th class="num">${esc(T("templates"))}</th><th>${esc(T("status"))}</th><th></th></tr></thead>
+      <tbody>${d.kinds.map((k) => `<tr class="${k.active ? "" : "off"}"><td style="width:70px">${moveBtns("k", k.key)}</td>
+        <td><span class="ico">${ICON_LABEL(k.icon)}</span> <b>${esc(nm3(k.name))}</b><div class="small muted">${otherNames(k.name)}</div></td>
+        <td class="mono small">${esc(k.key)}</td><td class="num">${k.things}</td>
+        <td class="num"><a href="#/lists" data-filter="${esc(k.key)}">${k.templates}</a></td><td>${statePills(k)}</td>
+        <td class="act"><button class="btn small" data-kedit="${esc(k.key)}">${esc(T("edit"))}</button>
+          ${k.builtin && k.customized ? `<button class="btn small" data-kreset="${esc(k.key)}">${esc(T("reset"))}</button>` : ""}
+          ${k.builtin ? "" : `<button class="btn small danger" data-kdel="${esc(k.key)}">${esc(T("delete"))}</button>`}</td></tr>`).join("")}</tbody></table></div></section>
+    <section class="panel" style="margin-top:14px"><header><h2>${esc(T("templates_title"))}</h2><span class="sub">${esc(T("templates_sub"))}</span><span class="grow"></span>
+      <select id="kindFilter" class="sel"><option value="">${esc(T("all_kinds"))}</option>${d.kinds.map((k) =>
+        `<option value="${esc(k.key)}" ${k.key === filter ? "selected" : ""}>${esc(nm3(k.name))}</option>`).join("")}</select>
+      <button class="btn small primary" id="addTpl">${I.plus}${esc(T("add_template"))}</button></header>
+      <div class="tablewrap"><table class="t"><thead><tr><th></th><th>${esc(T("tpl_name"))}</th><th>${esc(T("kind"))}</th>
+        <th class="num">${esc(T("components"))}</th><th class="num">${esc(T("tasks"))}</th><th>${esc(T("status"))}</th><th></th></tr></thead>
+      <tbody>${tpls.map((t) => `<tr class="click ${t.active ? "" : "off"}" data-open="${t.id}"><td style="width:70px">${moveBtns("t", t.id)}</td>
+        <td><b>${esc(nm3(t.name))}</b><div class="small muted">${otherNames(t.name)}</div></td>
+        <td>${esc(nm3(kindOf[t.kind]?.name) || t.kind)}</td><td class="num">${t.components}</td><td class="num">${t.tasks}</td>
+        <td>${statePills(t)}</td>
+        <td class="act"><button class="btn small" data-topen="${t.id}">${esc(T("edit"))}</button><button class="btn small" data-tcopy="${t.id}" title="${esc(T("copy_title"))}">${esc(T("copy"))}</button>
+          ${t.builtin && t.customized ? `<button class="btn small" data-treset="${t.id}">${esc(T("reset"))}</button>` : ""}
+          ${t.builtin ? "" : `<button class="btn small danger" data-tdel="${t.id}">${esc(T("delete"))}</button>`}</td></tr>`).join("")}</tbody></table></div>
+      ${tpls.length ? "" : `<div class="empty">${esc(T("no_templates"))}</div>`}</section>`;
+
+  const reload = () => pageLists(main).catch(fail);
+  const act = async (fn, msg) => { try { await fn(); if (msg) toast(msg); reload(); } catch (e) { fail(e); } };
+  $("#kindFilter").onchange = (e) => { state.tplKind = e.target.value; reload(); };
+  $$("[data-filter]", main).forEach((a) => a.onclick = (e) => { e.preventDefault(); state.tplKind = a.dataset.filter; reload(); });
+  $("#addKind").onclick = () => kindDialog(null, reload);
+  $("#addTpl").onclick = () => { location.hash = `#/lists/new`; };
+  $$("[data-kedit]", main).forEach((b) => b.onclick = () => kindDialog(d.kinds.find((k) => k.key === b.dataset.kedit), reload));
+  $$("[data-k-up]", main).forEach((b) => b.onclick = () => act(() => api(`/kinds/${b.dataset.kUp}/move`, { method: "POST", body: { up: true } })));
+  $$("[data-k-down]", main).forEach((b) => b.onclick = () => act(() => api(`/kinds/${b.dataset.kDown}/move`, { method: "POST", body: { up: false } })));
+  $$("[data-kreset]", main).forEach((b) => b.onclick = async () => {
+    if (await confirmBox(T("reset_q"), T("reset_kind_text"), T("reset"), false)) act(() => api(`/kinds/${b.dataset.kreset}/reset`, { method: "POST" }), T("reset_done"));
+  });
+  $$("[data-kdel]", main).forEach((b) => b.onclick = async () => {
+    if (await confirmBox(T("delete_kind_q"), T("delete_kind_text"), T("delete"))) act(() => api(`/kinds/${b.dataset.kdel}`, { method: "DELETE" }), T("deleted"));
+  });
+  $$("tr[data-open]", main).forEach((tr) => tr.onclick = (e) => { if (!e.target.closest("button") || e.target.closest("[data-topen]")) location.hash = `#/lists/${tr.dataset.open}`; });
+  $$("[data-t-up]", main).forEach((b) => b.onclick = () => act(() => api(`/templates/${b.dataset.tUp}/move`, { method: "POST", body: { up: true } })));
+  $$("[data-t-down]", main).forEach((b) => b.onclick = () => act(() => api(`/templates/${b.dataset.tDown}/move`, { method: "POST", body: { up: false } })));
+  $$("[data-tcopy]", main).forEach((b) => b.onclick = async () => {
+    try { const r = await api(`/templates/${b.dataset.tcopy}/copy`, { method: "POST" }); toast(T("copied_tpl")); location.hash = `#/lists/${r.id}`; } catch (e) { fail(e); }
+  });
+  $$("[data-treset]", main).forEach((b) => b.onclick = async () => {
+    if (await confirmBox(T("reset_q"), T("reset_tpl_text"), T("reset"), false)) act(() => api(`/templates/${b.dataset.treset}/reset`, { method: "POST" }), T("reset_done"));
+  });
+  $$("[data-tdel]", main).forEach((b) => b.onclick = async () => {
+    if (await confirmBox(T("delete_tpl_q"), T("delete_tpl_text"), T("delete"))) act(() => api(`/templates/${b.dataset.tdel}`, { method: "DELETE" }), T("deleted"));
+  });
+}
+
+const langInputs = (prefix, values = {}, { textarea = false, max = 120 } = {}) => `<div class="langs3">${["en", "no", "it"].map((l) =>
+  `<label class="field"><span>${l.toUpperCase()}${l === "en" && !textarea ? " *" : ""}</span>${textarea
+    ? `<textarea data-l="${prefix}.${l}" rows="3">${esc(values?.[l] || "")}</textarea>`
+    : `<input data-l="${prefix}.${l}" maxlength="${max}" value="${esc(values?.[l] || "")}">`}</label>`).join("")}</div>`;
+const readLangs = (root, prefix) => Object.fromEntries(["en", "no", "it"].map((l) => [l, ($(`[data-l="${prefix}.${l}"]`, root)?.value || "").trim()]));
+
+function kindDialog(k, after) {
+  const icons = state.lists?.icons || ["home", "car", "boat", "cabin", "bicycle", "motorcycle", "scooter", "other"];
+  const b = modal(k ? T("edit_kind", nm3(k.name)) : T("add_kind"), `
+    <div class="field"><span>${esc(T("name"))}</span>${langInputs("kn", k?.name, { max: 60 })}</div>
+    ${k ? "" : `<label class="field"><span>${esc(T("code_key"))}</span><input id="kkey" maxlength="30" placeholder="caravan"><small class="muted">${esc(T("code_key_help"))}</small></label>`}
+    <label class="field"><span>${esc(T("icon"))}</span><select id="kicon">${icons.map((i) =>
+      `<option value="${i}" ${(k?.icon || "other") === i ? "selected" : ""}>${ICON_LABEL(i)} ${esc(T(`icon_${i}`))}</option>`).join("")}</select></label>
+    <label class="check"><input type="checkbox" id="kactive" ${!k || k.active ? "checked" : ""}> ${esc(T("visible_in_app"))}</label>
+    ${k && k.things && k.active ? `<p class="small muted">${esc(T("hide_kind_note", k.things))}</p>` : ""}`,
+    `<button class="btn" data-close>${esc(T("cancel"))}</button><button class="btn primary" data-ok>${esc(T("save"))}</button>`);
+  b.querySelector(".modal").classList.add("wide");
+  const nameEn = $('[data-l="kn.en"]', b);
+  if (!k) nameEn.oninput = () => { const key = $("#kkey", b); if (!key.dataset.touched) key.value = nameEn.value.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 30); };
+  $("#kkey", b)?.addEventListener("input", (e) => { e.target.dataset.touched = "1"; });
+  nameEn.focus();
+  $("[data-ok]", b).onclick = async () => {
+    const body = { name: readLangs(b, "kn"), icon: $("#kicon", b).value, active: $("#kactive", b).checked };
+    try {
+      if (k) await api(`/kinds/${k.key}`, { method: "PUT", body });
+      else await api("/kinds", { method: "POST", body: { ...body, key: $("#kkey", b).value.trim() } });
+      closeModal(); toast(T("saved")); after();
+    } catch (e) { fail(e); }
+  };
+}
+
+// template editor: its own page, because a template has many fields in three languages
+async function pageTemplate(main, id) {
+  const isNew = id === "new";
+  const [lists, tpl] = await Promise.all([state.lists ? Promise.resolve(state.lists) : api("/lists"), isNew ? null : api(`/templates/${id}`)]);
+  state.lists = lists;
+  const units = lists.units;
+  let data = tpl ? structuredClone(tpl.data) : { name: { en: "", no: "", it: "" }, components: [], tasks: [{ title: {}, every: 1, unit: "years", component: null, season: null }] };
+  let kind = tpl?.kind || state.tplKind || lists.kinds[0]?.key;
+  let active = tpl ? tpl.active : true;
+  $(".top h1").textContent = tpl ? nm3(tpl.name) : T("add_template");
+  let seq = 0;
+  const newKey = () => { let k; do { k = `c${Date.now().toString(36)}${seq++}`; } while (data.components.some((c) => c.key === k)); return k; };
+  const months = Array.from({ length: 12 }, (_, i) => new Date(2024, i, 1).toLocaleDateString(LOCALE, { month: "long" }));
+
+  // read everything on screen back into `data` (before redrawing or saving)
+  const collect = () => {
+    data.name = readLangs(main, "name");
+    kind = $("#tkind", main).value; active = $("#tactive", main).checked;
+    data.components = $$(".comp", main).map((row) => ({ key: row.dataset.key, name: readLangs(row, `c.${row.dataset.key}`) }));
+    data.tasks = $$(".task", main).map((row) => {
+      const i = row.dataset.i;
+      const m = $(".smonth", row).value, dd = $(".sday", row).value;
+      const desc = readLangs(row, `d.${i}`);
+      return { title: readLangs(row, `t.${i}`), description: Object.values(desc).some(Boolean) ? desc : null,
+        every: Number($(".every", row).value), unit: $(".unit", row).value, component: $(".tcomp", row).value || null,
+        season: m && dd ? `${m.padStart(2, "0")}-${dd.padStart(2, "0")}` : null };
+    });
+  };
+
+  const draw = () => {
+    const compOpts = (sel) => `<option value="">${esc(T("no_component"))}</option>` + data.components.map((c) =>
+      `<option value="${esc(c.key)}" ${c.key === sel ? "selected" : ""}>${esc(nm3(c.name) || T("new_component"))}</option>`).join("");
+    const sM = (s) => s ? String(Number(s.slice(0, 2))) : "", sD = (s) => s ? String(Number(s.slice(3))) : "";
+    main.innerHTML = `<a class="crumb" href="#/lists">← ${esc(T("nav_lists"))}</a>
+      <div class="headline"><h2>${esc(nm3(data.name) || T("add_template"))}</h2>${tpl ? statePills(tpl) : ""}<span class="grow" style="flex:1"></span>
+        ${tpl?.builtin && tpl.customized ? `<button class="btn" id="treset">${esc(T("reset"))}</button>` : ""}
+        <button class="btn" id="tcancel">${esc(T("cancel"))}</button><button class="btn primary" id="tsave">${esc(T("save"))}</button></div>
+      ${tpl?.builtin ? `<p class="note-box">${esc(tpl.customized ? T("builtin_changed_note") : T("builtin_note"))}</p>` : ""}
+      <section class="panel"><header><h2>${esc(T("general"))}</h2></header><div class="body">
+        <div class="field"><span>${esc(T("tpl_name"))}</span>${langInputs("name", data.name)}</div>
+        <div class="row2"><label class="field"><span>${esc(T("kind"))}</span><select id="tkind">${lists.kinds.map((k) =>
+          `<option value="${esc(k.key)}" ${k.key === kind ? "selected" : ""}>${esc(nm3(k.name))}${k.active ? "" : ` (${esc(T("hidden"))})`}</option>`).join("")}</select></label>
+          <label class="check" style="align-self:end;margin-bottom:18px"><input type="checkbox" id="tactive" ${active ? "checked" : ""}> ${esc(T("visible_in_app"))}</label></div>
+      </div></section>
+      <section class="panel" style="margin-top:14px"><header><h2>${esc(T("components"))}</h2><span class="sub">${esc(T("components_sub"))}</span><span class="grow"></span>
+        <button class="btn small" id="addComp">${I.plus}${esc(T("add_component"))}</button></header>
+        ${data.components.length ? data.components.map((c) => `<div class="comp edrow" data-key="${esc(c.key)}">${langInputs(`c.${c.key}`, c.name)}
+          <button class="iconbtn danger" data-delcomp="${esc(c.key)}" title="${esc(T("delete"))}">${I.trash}</button></div>`).join("")
+        : `<div class="empty">${esc(T("no_components"))}</div>`}</section>
+      <section class="panel" style="margin-top:14px"><header><h2>${esc(T("tasks"))}</h2><span class="sub">${esc(T("n_tasks", data.tasks.length))}</span></header>
+        ${data.tasks.map((t, i) => `<div class="task" data-i="${i}">
+          <div class="task-head"><b>${i + 1}.</b><span class="grow"></span>
+            <button class="iconbtn" data-tup="${i}" title="${esc(T("move_up"))}" ${i ? "" : "disabled"}>${I.up}</button>
+            <button class="iconbtn" data-tdown="${i}" title="${esc(T("move_down"))}" ${i < data.tasks.length - 1 ? "" : "disabled"}>${I.down}</button>
+            <button class="iconbtn danger" data-tdel="${i}" title="${esc(T("delete"))}">${I.trash}</button></div>
+          <div class="field"><span>${esc(T("task_title"))}</span>${langInputs(`t.${i}`, t.title, { max: 200 })}</div>
+          <div class="row4">
+            <label class="field"><span>${esc(T("every"))}</span><input type="number" class="every" min="1" max="1000" step="1" value="${esc(t.every)}"></label>
+            <label class="field"><span>${esc(T("unit"))}</span><select class="unit">${units.map((u) => `<option value="${u}" ${u === t.unit ? "selected" : ""}>${esc(T(`unit_${u}`))}</option>`).join("")}</select></label>
+            <label class="field"><span>${esc(T("component"))}</span><select class="tcomp">${compOpts(t.component)}</select></label>
+            <div class="field"><span title="${esc(T("season_help"))}">${esc(T("season"))} <span class="muted small">${esc(T("optional"))}</span></span>
+              <span class="season"><select class="sday"><option value="">–</option>${Array.from({ length: 31 }, (_, d) => `<option ${String(d + 1) === sD(t.season) ? "selected" : ""}>${d + 1}</option>`).join("")}</select>
+              <select class="smonth"><option value="">–</option>${months.map((mn, mi) => `<option value="${mi + 1}" ${String(mi + 1) === sM(t.season) ? "selected" : ""}>${esc(mn)}</option>`).join("")}</select></span></div>
+          </div>
+          <details ${t.description ? "" : ""}><summary>${esc(T("description"))}${t.description ? "" : ` <span class="muted small">(${esc(T("empty"))})</span>`}</summary>
+            ${langInputs(`d.${i}`, t.description || {}, { textarea: true })}</details>
+        </div>`).join("")}
+        <div class="actions"><button class="btn" id="addTask">${I.plus}${esc(T("add_task"))}</button></div></section>
+      <div class="actions" style="padding:14px 0;justify-content:flex-end">
+        ${tpl && !tpl.builtin ? `<button class="btn danger" id="tdelete" style="margin-right:auto">${esc(T("delete"))}</button>` : ""}
+        <button class="btn" id="tcancel2">${esc(T("cancel"))}</button><button class="btn primary" id="tsave2">${esc(T("save"))}</button></div>`;
+    wire();
+  };
+
+  const wire = () => {
+    main.oninput = main.onchange = () => { state.dirty = true; };
+    $("#addComp").onclick = () => { collect(); data.components.push({ key: newKey(), name: {} }); state.dirty = true; draw(); $$(".comp input", main).at(-3)?.focus(); };
+    $$("[data-delcomp]", main).forEach((b) => b.onclick = () => {
+      collect(); const k = b.dataset.delcomp;
+      data.components = data.components.filter((c) => c.key !== k);
+      data.tasks.forEach((t) => { if (t.component === k) t.component = null; });
+      state.dirty = true; draw();
+    });
+    $("#addTask").onclick = () => { collect(); data.tasks.push({ title: {}, every: 1, unit: "years", component: null, season: null }); state.dirty = true; draw(); $$(".task", main).at(-1)?.querySelector("input")?.focus(); };
+    $$("[data-tdel]", main).forEach((b) => b.onclick = () => { collect(); data.tasks.splice(Number(b.dataset.tdel), 1); state.dirty = true; draw(); });
+    const swap = (i, j) => { collect(); [data.tasks[i], data.tasks[j]] = [data.tasks[j], data.tasks[i]]; state.dirty = true; draw(); };
+    $$("[data-tup]", main).forEach((b) => b.onclick = () => swap(Number(b.dataset.tup), Number(b.dataset.tup) - 1));
+    $$("[data-tdown]", main).forEach((b) => b.onclick = () => swap(Number(b.dataset.tdown), Number(b.dataset.tdown) + 1));
+    // component names change the option labels of the task selects (in place, so typing isn't interrupted)
+    $$(".comp input", main).forEach((inp) => inp.oninput = () => {
+      const row = inp.closest(".comp"), key = row.dataset.key;
+      const label = nm3(readLangs(row, `c.${key}`)) || T("new_component");
+      $$(`.tcomp option[value="${CSS.escape(key)}"]`, main).forEach((o) => { o.textContent = label; });
+    });
+    const save = async () => {
+      collect();
+      const body = { kind, active, data };
+      try {
+        if (isNew) { const r = await api("/templates", { method: "POST", body }); state.dirty = false; toast(T("saved")); location.hash = `#/lists/${r.id}`; }
+        else { await api(`/templates/${id}`, { method: "PUT", body }); state.dirty = false; toast(T("saved")); state.lists = null; render(); }
+      } catch (e) { fail(e); }
+    };
+    const cancel = () => { location.hash = "#/lists"; };
+    $("#tsave").onclick = $("#tsave2").onclick = save;
+    $("#tcancel").onclick = $("#tcancel2").onclick = cancel;
+    $("#treset")?.addEventListener("click", async () => {
+      if (!(await confirmBox(T("reset_q"), T("reset_tpl_text"), T("reset"), false))) return;
+      try { await api(`/templates/${id}/reset`, { method: "POST" }); state.dirty = false; toast(T("reset_done")); render(); } catch (e) { fail(e); }
+    });
+    $("#tdelete")?.addEventListener("click", async () => {
+      if (!(await confirmBox(T("delete_tpl_q"), T("delete_tpl_text"), T("delete")))) return;
+      try { await api(`/templates/${id}`, { method: "DELETE" }); state.dirty = false; toast(T("deleted")); location.hash = "#/lists"; } catch (e) { fail(e); }
+    });
+  };
+  draw();
 }
 
 // ---------------------------------------------------------------- backups

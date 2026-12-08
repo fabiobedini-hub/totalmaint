@@ -187,6 +187,45 @@ code, .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; 
 .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--paper); padding: 9px 14px; border-radius: 8px; font-weight: 500; z-index: 60; max-width: 90vw; }
 .toast.err { background: var(--down); color: #fff; }
 
+
+/* ---------- default lists & template editor ---------- */
+.lead { margin: 0 0 14px; color: var(--ink-2); max-width: 900px; }
+table.t tr.off td { color: var(--ink-3); }
+table.t tr.off td b { font-weight: 600; }
+.mv { display: inline-flex; }
+.mv .iconbtn { width: 26px; height: 26px; }
+.ico { display: inline-block; width: 20px; text-align: center; }
+.pill.muted-pill { background: none; border: 1px solid var(--line); color: var(--ink-3); font-weight: 600; }
+.panel > header select.sel { height: 26px; border: 1px solid var(--line); border-radius: 6px; padding: 0 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12.5px; }
+.panel > header { align-items: center; }
+.modal.wide { max-width: 640px; }
+.field textarea { border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; background: var(--surface); color: var(--ink); font: inherit; resize: vertical; min-height: 64px; }
+.field input:focus, .field select:focus, .field textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+.field input, .field select { width: 100%; min-width: 0; }
+.langs3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.langs3 .field { margin-bottom: 0; }
+.langs3 .field > span { font-size: 10.5px; letter-spacing: .06em; color: var(--ink-3); }
+.check { display: flex; align-items: center; gap: 8px; font-weight: 500; margin-bottom: 12px; cursor: pointer; }
+.check input { width: 16px; height: 16px; accent-color: var(--accent); }
+.row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.row4 { display: grid; grid-template-columns: 90px 130px minmax(0, 1fr) minmax(0, 1.2fr); gap: 10px; margin-top: 10px; }
+.season { display: flex; gap: 6px; }
+.season .sday { width: 70px; flex: none; }
+.edrow { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; padding: 10px 14px; border-bottom: 1px solid var(--line-2); }
+.task { padding: 12px 14px 14px; border-bottom: 1px solid var(--line-2); }
+.task:nth-of-type(even) { background: color-mix(in srgb, var(--tile) 40%, transparent); }
+.task-head { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
+.task-head .grow { flex: 1; }
+.task details { margin-top: 2px; }
+.task summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--accent); padding: 4px 0; }
+.task details[open] summary { margin-bottom: 6px; }
+.iconbtn.danger { color: var(--down); }
+.iconbtn.danger:hover { background: var(--bad-soft); }
+.iconbtn:disabled { opacity: .3; cursor: default; }
+.note-box { background: var(--accent-soft); color: var(--ink); border-radius: 6px; padding: 9px 12px; margin: 0 0 14px; font-size: 13px; }
+@media (max-width: 900px) { .row4 { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 760px) { .langs3, .row2 { grid-template-columns: 1fr; } }
+
 /* ---------- narrow screens ---------- */
 @media (max-width: 1100px) { .grid2 { grid-template-columns: 1fr; } .tiles { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 760px) {

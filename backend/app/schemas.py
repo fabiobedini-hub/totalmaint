@@ -1,10 +1,11 @@
 from datetime import date, datetime
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
 IntervalUnit = Literal["none", "days", "weeks", "months", "years"]
-AssetKind = Literal["home", "car", "boat", "cabin", "bicycle", "motorcycle", "scooter", "other"]
+# the types of thing live in the database (thing_kinds, edited in TotalMant Admin); the API checks the key
+AssetKind = Annotated[str, Field(pattern=r"^[a-z0-9_]{1,30}$")]
 CounterUnit = Literal["none", "km", "hours"]
 VendorStatus = Literal["none", "requested", "confirmed"]
 Lang = Literal["en", "no", "it"]

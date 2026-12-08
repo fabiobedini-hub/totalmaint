@@ -152,7 +152,14 @@ const ICON = {
   back: svg('<path d="M15 5l-7 7 7 7"/>'),
   print: svg('<path d="M7 9V3.5h10V9"/><rect x="3.5" y="9" width="17" height="8" rx="1.5"/><path d="M7 14.5h10V20.5H7z"/>'),
 };
-const kindIcon = (k) => ICON[k] || ICON.other;
+// types of thing come from the server (edited in TotalMant Admin): [{key, name, icon, active}]
+const kindDef = (k) => (state.kinds || []).find((x) => x.key === k);
+const kindIcon = (k) => ICON[kindDef(k)?.icon] || ICON[k] || ICON.other;
+const kindName = (k) => { if (kindDef(k)) return kindDef(k).name; const t = T(`kind_${k}`); return t === `kind_${k}` ? k : t; };
+async function loadKinds(force = false) {
+  if (!force && state.kinds && state.kindsLang === state.lang) return;
+  try { state.kinds = await api("/api/kinds"); state.kindsLang = state.lang; } catch { state.kinds ||= []; }
+}
 
 // ---------------------------------------------------------------- modal & form builder
 function closeModal() { $(".modal-back")?.remove(); }
@@ -658,6 +665,7 @@ async function render() {
   if (!state.user) {
     try { state.user = await api("/api/me"); setLang(state.user.lang); } catch (e) { return; }
   }
+  await loadKinds();
   if (!shellRendered) renderShell();
   stampNav();
   markNav();
@@ -823,7 +831,6 @@ async function miniCalendar(box) {
 }
 
 // ---------------------------------------------------------------- assets
-const KINDS = ["home", "car", "boat", "cabin", "bicycle", "motorcycle", "scooter", "other"];
 
 // "Documents and receipts" in a form: a file list when editing, a file picker when creating
 const docsOutro = (obj) => obj ? `<div class="field"><span class="form-sub">${esc(T("docs_and_receipts"))}</span><div id="formfiles"></div></div>` : "";
@@ -834,7 +841,8 @@ function mountDocs(entityType, obj) { if (obj) filesWidget($("#formfiles"), enti
 function assetForm(asset) {
   const fields = [
     { name: "name", label: T("name"), required: true },
-    { name: "kind", label: T("kind"), type: "select", options: KINDS.map((k) => [k, T(`kind_${k}`)]) },
+    { name: "kind", label: T("kind"), type: "select",
+      options: (state.kinds || []).filter((k) => k.active || k.key === asset?.kind).map((k) => [k.key, k.name]) },
     { name: "location", label: T("location") },
     { name: "counter_unit", label: T("counter_unit"), type: "select", options: [["none", T("counter_none")], ["km", T("counter_km")], ["hours", T("counter_hours")]], row: "cu" },
     { name: "counter_value", label: T("counter_now"), type: "number", row: "cu" },
@@ -843,7 +851,7 @@ function assetForm(asset) {
   docsField(fields, asset);
   openForm({
     title: asset ? T("edit") : T("add_thing"),
-    fields, values: asset || { kind: "home", counter_unit: "none" }, outro: docsOutro(asset),
+    fields, values: asset || { kind: (state.kinds || []).find((k) => k.active)?.key || "home", counter_unit: "none" }, outro: docsOutro(asset),
     onSubmit: async (v) => {
       const files = v.files; delete v.files;
       if (asset) { await api(`/api/assets/${asset.id}`, { method: "PUT", body: v }); toast(T("saved")); render(); }
@@ -886,7 +894,7 @@ async function pageAssets(main) {
       <button class="btn primary" id="add" data-perm="assets.create">${ICON.plus}${esc(T("add_thing"))}</button></div>
     ${assets.length ? `<div class="asset-grid">${assets.map((a) => `
       <a class="asset-card" href="#/asset/${a.id}"><span class="kind-icon">${kindIcon(a.kind)}</span>
-        <span><h3>${esc(a.name)}</h3><span class="small muted">${esc(T(`kind_${a.kind}`))}${a.location ? `, ${esc(a.location)}` : ""}</span>
+        <span><h3>${esc(a.name)}</h3><span class="small muted">${esc(kindName(a.kind))}${a.location ? `, ${esc(a.location)}` : ""}</span>
         <span class="stats"><span>${esc(T("active_tasks", a.task_count))}</span>
           ${a.overdue_count ? `<b class="overdue">${esc(T("n_overdue", a.overdue_count))}</b>` : ""}
           ${a.due_soon_count ? `<b class="soon">${esc(T("n_soon", a.due_soon_count))}</b>` : ""}
@@ -1147,7 +1155,7 @@ async function pageAsset(main, id) {
   main.innerHTML = `
     <a class="crumb" data-back href="#/assets">${ICON.back}${esc(T("things_title"))}</a>
     <div class="page-head"><span class="kind-icon">${kindIcon(a.kind)}</span>
-      <div class="grow"><h1>${esc(a.name)}</h1><div class="sub">${esc(T(`kind_${a.kind}`))}${a.location ? `, ${esc(a.location)}` : ""}${a.total_cost ? `. ${esc(T("total_cost"))}: ${esc(money(a.total_cost))}` : ""}</div></div>
+      <div class="grow"><h1>${esc(a.name)}</h1><div class="sub">${esc(kindName(a.kind))}${a.location ? `, ${esc(a.location)}` : ""}${a.total_cost ? `. ${esc(T("total_cost"))}: ${esc(money(a.total_cost))}` : ""}</div></div>
       <div class="actions"><button class="btn" id="tpl" data-perm="templates.apply">${ICON.template}${esc(T("use_template"))}</button><button class="btn" id="printBtn">${ICON.print}${esc(T("print"))}</button><button class="btn" id="edit" data-perm="assets.edit">${esc(T("edit"))}</button></div></div>
     ${a.description ? `<p class="muted">${esc(a.description)}</p>` : ""}
     ${a.counter_unit !== "none" ? `<div class="panel counter-box"><div class="grow"><div class="small muted">${esc(T(a.counter_unit === "km" ? "counter_km" : "counter_hours"))}</div>

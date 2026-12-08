@@ -15,6 +15,9 @@ Group        = a household / club that owns things; every asset and vendor belon
 Role         = a named set of permissions inside a group (Owner, Admin, Creator, Viewer + own ones)
 Membership   = user X is in group Y with role Z (one person can be in several groups)
 Invitation   = an e-mailed one-time link that adds someone to a group with a role
+
+ThingKind    = the types of thing (home, car, boat …) offered when adding a thing; edited in TotalMant Admin
+TemplateDef  = a predefined bundle of components and tasks for one kind; edited in TotalMant Admin
 """
 from datetime import date, datetime
 from typing import Optional
@@ -320,3 +323,33 @@ class Attachment(Base):
     size: Mapped[int] = mapped_column(Integer)
     uploaded_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     uploaded_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ThingKind(Base):
+    """A type of thing. The built-in ones come from lists.BUILTIN_KINDS and can be hidden, not deleted.
+    customized = changed in TotalMant Admin, so a code update no longer overwrites it."""
+    __tablename__ = "thing_kinds"
+    key: Mapped[str] = mapped_column(String(30), primary_key=True)
+    name_en: Mapped[str] = mapped_column(String(60))
+    name_no: Mapped[str] = mapped_column(String(60), default="")
+    name_it: Mapped[str] = mapped_column(String(60), default="")
+    icon: Mapped[str] = mapped_column(String(20), default="other")  # one of lists.ICONS
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    builtin: Mapped[bool] = mapped_column(Boolean, default=False)
+    customized: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class TemplateDef(Base):
+    """A predefined template. data is JSON: {"name": {en,no,it}, "components": [{key, name}],
+    "tasks": [{title, description, every, unit, component, season}]} (see lists.py)."""
+    __tablename__ = "template_defs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(60), unique=True, index=True)
+    kind: Mapped[str] = mapped_column(String(30), index=True)
+    data: Mapped[str] = mapped_column(Text)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    builtin: Mapped[bool] = mapped_column(Boolean, default=False)
+    customized: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

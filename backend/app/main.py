@@ -12,7 +12,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import api, ical, reminders
+from . import api, ical, lists, reminders
 from .config import APP_VERSION, DATABASE_URL, FRONTEND_DIR
 from .db import Base, SessionLocal, add_missing_columns, engine, link_part_suppliers
 from .permissions import migrate_to_groups
@@ -38,6 +38,11 @@ async def lifespan(_: FastAPI):
         msg = migrate_to_groups(db)
     if msg:
         log.info("Database: groups – %s", msg)
+    # default lists (types of thing, templates): built-in ones added or refreshed
+    with SessionLocal() as db:
+        seeded = lists.seed(db)
+    if seeded:
+        log.info("Database: default lists – %s", ", ".join(seeded[:10]) + (" …" if len(seeded) > 10 else ""))
     log.info("Database: %s", DATABASE_URL.split("@")[-1])
     task = asyncio.create_task(reminders.scheduler_loop())
     yield
