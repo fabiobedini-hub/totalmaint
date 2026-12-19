@@ -16,8 +16,6 @@ import json
 import logging
 from datetime import date, datetime
 
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -34,9 +32,12 @@ from .recurrence import in_pause, task_pause
 log = logging.getLogger("totalmaint.push")
 router = APIRouter(prefix="/api/push")
 
-try:  # the library is in requirements.txt; without it the app still runs, only push is off
+try:  # the libraries are in requirements.txt; without them the app still runs, only push is off
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
     from pywebpush import WebPushException, webpush
-except ImportError:  # pragma: no cover
+except ImportError as _exc:  # pragma: no cover
+    log.warning("Phone notifications are off: %s (run: pip install -r backend/requirements.txt)", _exc)
     webpush = None
     WebPushException = Exception
 
@@ -182,6 +183,7 @@ def run_once(db: Session, force: bool = False) -> list[dict]:
 # ---------------------------------------------------------------- API for the app
 @router.get("/key")
 def get_key(_: m.User = Depends(current_user)):
+    """enabled=False when the push libraries are missing on the server."""
     return {"enabled": enabled(), "key": public_key() if enabled() else None}
 
 
