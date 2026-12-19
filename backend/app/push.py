@@ -11,6 +11,8 @@ switch notifications on again.
 Web push only works over https (or on localhost). On iPhone the app must be added to the Home Screen
 first (iOS 16.4 or newer).
 """
+from __future__ import annotations
+
 import base64
 import json
 import logging
