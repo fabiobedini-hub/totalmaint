@@ -3,7 +3,7 @@
 Once a day (REMINDER_HOUR) every user with e-mail reminders on gets one e-mail
 listing their overdue tasks and tasks inside their reminder window.
 Without SMTP settings the run only logs what it would have sent, so you can
-test it locally. Push notifications to the PWA can be added here later.
+test it locally. The same run sends the "due today" phone notifications (push.py).
 """
 import asyncio
 import logging
@@ -208,6 +208,12 @@ async def scheduler_loop() -> None:
                 last_run = now.date()
             except Exception as exc:
                 log.exception("Reminder run failed: %s", exc)
+            try:
+                from . import push
+                with SessionLocal() as db:
+                    push.run_once(db)
+            except Exception as exc:
+                log.exception("Phone notification run failed: %s", exc)
         await asyncio.sleep(15 * 60)
 
 
@@ -240,4 +246,6 @@ def send_test(user: m.User = Depends(admin_user)):
 
 @router.post("/run")
 def run_now(_: m.User = Depends(admin_user), db: Session = Depends(get_db)):
-    return {"smtp_configured": bool(SMTP_HOST), "result": run_once(db, force=True)}
+    from . import push
+    return {"smtp_configured": bool(SMTP_HOST), "result": run_once(db, force=True),
+            "push": push.run_once(db, force=True)}

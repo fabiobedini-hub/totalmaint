@@ -60,6 +60,7 @@ function stamp(iso) {
 
 function whenText(t) {
   if (!t.active) return T("inactive");
+  if (t.status === "paused") return T("paused");
   const byCounter = counterWhen(t);
   if (!t.next_due) return byCounter || T("no_date");
   const n = daysFromToday(t.next_due);
@@ -80,6 +81,30 @@ function intervalText(t) {
   const byCounter = t.counter_unit && t.counter_interval ? T("every_counter", counterVal(t.counter_interval, t.counter_unit)) : "";
   if (byTime && byCounter) return T("whichever_first", byTime, byCounter);
   return byTime || byCounter || T("unit_none");
+}
+
+// ---- seasonal pause
+const monthName = (m) => new Date(2024, m - 1, 1).toLocaleDateString(locale(), { month: "short" }).replace(".", "");
+const fmtMd = (md) => { const [m, d] = md.split("-").map(Number); return new Date(2024, m - 1, d).toLocaleDateString(locale(), { day: "numeric", month: "short" }); };
+// [11, 12, 1, 2, 3] -> "Nov–Mar"; [4, 6] -> "Apr, Jun" (runs over New Year are joined up)
+function monthsLabel(months) {
+  const set = new Set(months);
+  if (!set.size) return "";
+  let first = 1;
+  for (let m = 1; m <= 12; m++) if (set.has(m) && !set.has(m === 1 ? 12 : m - 1)) { first = m; break; }
+  const order = [...Array(12)].map((_, i) => ((first - 1 + i) % 12) + 1).filter((m) => set.has(m));
+  const runs = [];
+  for (const m of order) {
+    const last = runs[runs.length - 1];
+    if (last && (last[1] % 12) + 1 === m) last[1] = m; else runs.push([m, m]);
+  }
+  return runs.map(([a, b]) => (a === b ? monthName(a) : `${monthName(a)}–${monthName(b)}`)).join(", ");
+}
+function pauseText(t) {
+  const out = [];
+  if (t.skip_months?.length) out.push(T("pause_months", monthsLabel(t.skip_months)));
+  if (t.pause_from && t.pause_to) out.push(T("pause_range", fmtMd(t.pause_from), fmtMd(t.pause_to)));
+  return out.join("; ");
 }
 
 // "50 h left" / "15 h over", or null when the task doesn't follow a counter
@@ -325,7 +350,7 @@ function vendorPill(t) {
 
 function entryHtml(t, { showAsset = true } = {}) {
   const s = stamp(t.next_due);
-  const meta = [showAsset ? t.asset_name : null, t.component_name, intervalText(t)].filter(Boolean).join(", ");
+  const meta = [showAsset ? t.asset_name : null, t.component_name, intervalText(t), pauseText(t)].filter(Boolean).join(", ");
   return `<a class="entry ${t.status}" href="#/task/${t.id}">
     <span class="bar"></span>
     <span class="stamp"><span class="d">${s.d}</span><span class="m">${esc(s.m)}</span></span>
@@ -449,7 +474,65 @@ async function miniFiles(el, entityType, entityId) {
 }
 
 // ---------------------------------------------------------------- auth screens
+// ---------------------------------------------------------------- phone notifications (web push)
+const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+function b64ToBytes(b64) {
+  const pad = "=".repeat((4 - (b64.length % 4)) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+async function pushSub() {
+  if (!pushSupported()) return null;
+  const reg = await navigator.serviceWorker.getRegistration();
+  return reg ? reg.pushManager.getSubscription() : null;
+}
+async function enablePush() {
+  if (!window.isSecureContext) throw new Error(T("push_needs_https"));
+  const perm = await Notification.requestPermission();
+  if (perm !== "granted") throw new Error(T(perm === "denied" ? "push_blocked" : "push_denied"));
+  const { key, enabled } = await api("/api/push/key");
+  if (!enabled) throw new Error(T("push_server_off"));
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  // subscribed with another server key (e.g. a reinstalled server): start again
+  if (sub && sub.options?.applicationServerKey) {
+    const old = btoa(String.fromCharCode(...new Uint8Array(sub.options.applicationServerKey))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    if (old !== key) { await sub.unsubscribe(); sub = null; }
+  }
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) });
+  await api("/api/push/subscribe", { method: "POST", body: sub.toJSON() });
+}
+async function disablePush() {
+  const sub = await pushSub();
+  if (!sub) return;
+  try { await api("/api/push/unsubscribe", { method: "POST", body: { endpoint: sub.endpoint } }); } catch { /* still unsubscribe here */ }
+  await sub.unsubscribe();
+}
+// once per start: a device that already said yes is (re)linked to whoever is logged in now
+let pushSynced = false;
+async function syncPush() {
+  if (pushSynced) return;
+  pushSynced = true;
+  try {
+    if (!pushSupported() || Notification.permission !== "granted") return;
+    const sub = await pushSub();
+    if (sub) await api("/api/push/subscribe", { method: "POST", body: sub.toJSON() });
+  } catch { /* not important */ }
+}
+// tapping a notification while the app is open: go to the page it points at
+if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (e) => {
+  if (e.data?.type === "open" && e.data.url) location.hash = new URL(e.data.url, location.origin).hash || "#/";
+});
+
 function logout() {
+  // this device should stop getting the notifications of the person who logs out
+  const token = state.token;
+  if (token) pushSub().then((sub) => sub && fetch("/api/push/unsubscribe", {
+    method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ endpoint: sub.endpoint }) })).catch(() => {});
+  pushSynced = false;
   state.token = null; state.user = null; state.users = []; state.vendors = [];
   localStorage.removeItem("tm_token");
   location.hash = "#/";
@@ -665,6 +748,7 @@ async function render() {
   if (!state.user) {
     try { state.user = await api("/api/me"); setLang(state.user.lang); } catch (e) { return; }
   }
+  syncPush();
   await loadKinds();
   if (!shellRendered) renderShell();
   stampNav();
@@ -996,6 +1080,54 @@ function vendorPicker(back) {
   };
 }
 
+// The "seasonal pause" box in the task form: months to skip and/or a period of the year.
+// Returns a function that reads it ({skip_months, pause_from, pause_to}) or throws when it doesn't add up.
+function seasonPicker(back, task, readOnly) {
+  const months = new Set(task?.skip_months || []);
+  const [fm, fd] = (task?.pause_from || "10-15").split("-").map(Number);
+  const [tm, td] = (task?.pause_to || "04-15").split("-").map(Number);
+  const monthSel = (name, v) => `<select name="${name}">${[...Array(12)].map((_, i) =>
+    `<option value="${i + 1}" ${i + 1 === v ? "selected" : ""}>${esc(monthName(i + 1))}</option>`).join("")}</select>`;
+  const dayIn = (name, v) => `<input type="number" name="${name}" min="1" max="31" step="1" inputmode="numeric" value="${v}">`;
+  const html = `<div class="field season" id="seasonBox"><span>${esc(T("season_pause"))}</span>
+    <label class="check"><input type="checkbox" name="season_use_months" ${months.size ? "checked" : ""}><span>${esc(T("season_skip_months"))}</span></label>
+    <div class="month-chips" data-part="months">${[...Array(12)].map((_, i) => `<label class="mchip"><input type="checkbox" name="season_m" value="${i + 1}" ${months.has(i + 1) ? "checked" : ""}><span>${esc(monthName(i + 1))}</span></label>`).join("")}</div>
+    <label class="check"><input type="checkbox" name="season_use_period" ${task?.pause_from ? "checked" : ""}><span>${esc(T("season_period"))}</span></label>
+    <div class="season-period" data-part="period">
+      <span class="small muted">${esc(T("season_from"))}</span>${dayIn("season_fd", fd)}${monthSel("season_fm", fm)}
+      <span class="small muted">${esc(T("season_to"))}</span>${dayIn("season_td", td)}${monthSel("season_tm", tm)}</div>
+    <span class="small muted season-help">${esc(T("season_help"))}</span></div>`;
+  const anchor = $('[name="remind_days_before"]', back);
+  (anchor.closest(".row2") || anchor.closest(".field")).insertAdjacentHTML("afterend", html);
+  const box = $("#seasonBox", back);
+  const show = () => {
+    $('[data-part="months"]', box).hidden = !$('[name="season_use_months"]', box).checked;
+    $('[data-part="period"]', box).hidden = !$('[name="season_use_period"]', box).checked;
+  };
+  box.addEventListener("change", show);
+  $("#mform", back).addEventListener("reset-done", show);
+  show();
+  if (readOnly) $$("input, select", box).forEach((i) => { i.disabled = true; });
+  return () => {
+    const out = { skip_months: [], pause_from: null, pause_to: null };
+    if ($('[name="season_use_months"]', box).checked) {
+      out.skip_months = $$('[name="season_m"]:checked', box).map((i) => Number(i.value));
+      if (out.skip_months.length === 12) throw new Error(T("season_all_months"));
+    }
+    if ($('[name="season_use_period"]', box).checked) {
+      const md = (dn, mn) => {
+        const d = parseInt($(`[name="${dn}"]`, box).value, 10), m = Number($(`[name="${mn}"]`, box).value);
+        if (!(d >= 1) || d > new Date(2024, m, 0).getDate()) { $(`[name="${dn}"]`, box).focus(); throw new Error(T("season_bad_day")); }
+        return `${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      };
+      out.pause_from = md("season_fd", "season_fm");
+      out.pause_to = md("season_td", "season_tm");
+      if (out.pause_from === out.pause_to) throw new Error(T("season_bad_day"));
+    }
+    return out;
+  };
+}
+
 async function taskForm(asset, task, { container = null } = {}) {
   if (!state.users.length) state.users = await api("/api/users");
   state.vendors = await api("/api/vendors");
@@ -1005,6 +1137,7 @@ async function taskForm(asset, task, { container = null } = {}) {
   // new task: pick files now, they are uploaded right after the task is created
   if (!task && can("attachments.add")) fields.push({ name: "files", label: T("docs_and_receipts"), type: "file" });
   let resolveVendor = async () => null;
+  let readSeason = () => ({});
   const back = openForm({
     title: task ? T("edit") : T("add_task"),
     fields, values,
@@ -1015,6 +1148,7 @@ async function taskForm(asset, task, { container = null } = {}) {
     onSubmit: async (v) => {
       const files = v.files || [];
       delete v.files;
+      Object.assign(v, readSeason());
       v.vendor_id = await resolveVendor();
       if (v.interval_unit === "none") v.interval_value = 0;
       if (v.interval_unit !== "none" && !v.interval_value) v.interval_value = 1;
@@ -1033,6 +1167,7 @@ async function taskForm(asset, task, { container = null } = {}) {
     editPerm: task ? "tasks.edit" : "tasks.create", deletePerm: "tasks.delete",
   });
   resolveVendor = vendorPicker(back);
+  readSeason = seasonPicker(back, task, !can(task ? "tasks.edit" : "tasks.create"));
   if (!inline) mountDocs("task", task);
 }
 
@@ -1233,7 +1368,7 @@ async function pageTask(main, id) {
       <div><h1>${esc(t.title)}</h1>
         <div class="sub muted" style="margin-top:4px"><span class="when ${t.status}">${esc(whenText(t))}</span></div>
         <dl class="facts">
-          <div><dt>${esc(T("repeat"))}</dt><dd>${esc(intervalText(t))}</dd></div>
+          <div><dt>${esc(T("repeat"))}</dt><dd>${esc(intervalText(t))}${pauseText(t) ? `<div class="small muted">${esc(pauseText(t))}</div>` : ""}</dd></div>
           <div><dt>${esc(T("last_done"))}</dt><dd>${t.last_done ? fmtDate(t.last_done) : esc(T("never"))}</dd></div>
           <div><dt>${esc(T("total_cost"))}</dt><dd>${esc(money(t.total_cost))}</dd></div>
           <div><dt>${esc(T("assigned_to"))}</dt><dd>${esc(t.assigned_to_name || T("anyone"))}</dd></div>
@@ -1608,6 +1743,7 @@ async function pageSettings(main) {
     { name: "lang", label: T("language"), type: "select", options: LANG_OPTIONS },
     { name: "password", label: T("new_password"), type: "password", autocomplete: "new-password" },
     { name: "email_reminders", label: T("email_reminders"), type: "checkbox" },
+    { name: "push_notifications", label: T("push_notifications"), type: "checkbox" },
   ];
   const head = (title, btns = "") => `<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap"><h3 style="flex:1;margin:0">${esc(title)}</h3>${btns}</div>`;
   main.innerHTML = `<div class="page-head"><div class="grow"><h1>${esc(T("settings_title"))}</h1><div class="sub">${esc(u.email)}</div></div>
@@ -1642,6 +1778,8 @@ async function pageSettings(main) {
           ${v.open_tasks ? `<span class="pill">${esc(T("n_tasks", v.open_tasks))}</span>` : ""}${!v.active ? `<span class="pill">${esc(T("inactive_vendor"))}</span>` : ""}
           <button class="btn ghost small" data-perm="vendors.manage" data-vendor="${v.id}">${esc(T("edit"))}</button></li>`).join("")}</ul>`
           : `<p class="small muted">${esc(T("vendors_empty"))}</p>`}</div>
+      <div class="panel" id="pushPanel"><h3>${esc(T("push_title"))}</h3><p class="small muted">${esc(T("push_help"))}</p>
+        <p class="small" id="pushState">…</p><div class="actions" id="pushBtns"></div></div>
       <div class="panel"><h3>${esc(T("install_title"))}</h3><p class="small muted">${esc(T("install_help"))}</p></div>
       ${manage || u.is_admin ? `<div class="panel"><h3>${esc(T("reminders"))}</h3><p class="small muted">${esc(T("reminders_help"))}</p>
         <div class="actions">${u.is_admin ? `<button class="btn small" id="testmail">${esc(T("test_mail"))}</button>` : ""}${manage ? `<button class="btn small" id="prev">${esc(T("preview"))}</button>` : ""}${u.is_admin ? `<button class="btn small" id="send">${esc(T("send_now"))}</button>` : ""}</div>
@@ -1691,6 +1829,10 @@ async function pageSettings(main) {
     { name: "role_id", label: T("role"), type: "select", numeric: true, options: roleOptions(x?.role_id) },
     { name: "password", label: isNew ? T("password") : T("new_password"), type: "password", required: isNew, autocomplete: "new-password" },
     { name: "lang", label: T("language"), type: "select", options: LANG_OPTIONS },
+    ...(isNew ? [] : [
+      { name: "email_reminders", label: T("email_reminders"), type: "checkbox" },
+      { name: "push_notifications", label: T("push_notifications"), type: "checkbox" },
+    ]),
   ];
   $("#addUser")?.addEventListener("click", () => openForm({
     title: T("add_user"), fields: userFields(true), values: { lang: state.lang, role_id: defaultRole },
@@ -1750,12 +1892,15 @@ async function pageSettings(main) {
     try {
       const r = await api("/api/reminders/run", { method: "POST" });
       const sent = r.result.filter((x) => x.sent).length;
-      out.textContent = r.result.length
+      out.textContent = (r.result.length
         ? r.result.map((x) => `${x.sent ? "✓" : "✗"} ${x.user}${x.error ? `\n  ${x.error}` : ""}`).join("\n")
-        : T("nothing_to_remind");
+        : T("nothing_to_remind"))
+        + (r.push?.length ? `\n\n${T("push_run", r.push.filter((x) => x.sent).length, r.push.length)}\n`
+          + r.push.map((x) => `${x.sent ? "✓" : "✗"} ${x.user}: ${x.tasks.join(", ")}${x.errors.length ? `\n  ${x.errors.join("; ")}` : ""}`).join("\n") : "");
       toast(T("reminders_sent", sent, r.result.length), sent < r.result.length);
     } catch (e) { fail(e); }
   });
+  pushPanel(u);
   $("#testmail")?.addEventListener("click", async () => {
     try {
       const r = await api("/api/reminders/test", { method: "POST" });
@@ -1763,6 +1908,42 @@ async function pageSettings(main) {
       toast(r.ok ? T("test_ok") : r.error, !r.ok);
     } catch (e) { fail(e); }
   });
+}
+
+// "Notifications on this device": what this phone / browser can do, and the buttons for it
+async function pushPanel(u) {
+  const st = $("#pushState"), btns = $("#pushBtns");
+  if (!st) return;
+  const say = (key, extra = "") => { st.textContent = T(key) + (extra ? ` ${extra}` : ""); };
+  btns.innerHTML = "";
+  const accountOff = u.push_notifications === false ? T("push_account_off") : "";
+  if (!pushSupported()) return say(isIos() && !isStandalone() ? "push_ios_install" : "push_unsupported");
+  if (!window.isSecureContext) return say("push_needs_https");
+  if (Notification.permission === "denied") return say("push_blocked");
+  let sub = null;
+  try { sub = await pushSub(); } catch { /* treat as off */ }
+  const button = (key, primary, fn) => {
+    const b = document.createElement("button");
+    b.className = `btn small${primary ? " primary" : ""}`;
+    b.type = "button";
+    b.textContent = T(key);
+    b.onclick = async () => {
+      b.disabled = true;
+      try { await fn(); } catch (e) { fail(e); } finally { b.disabled = false; }
+    };
+    btns.append(b);
+  };
+  if (sub) {
+    say("push_state_on", accountOff);
+    button("push_test", false, async () => {
+      const r = await api("/api/push/test", { method: "POST" });
+      toast(r.sent ? T("push_test_sent", r.sent) : (r.errors[0] || T("push_none_sent")), !r.sent);
+    });
+    button("push_off", false, async () => { await disablePush(); pushPanel(u); });
+  } else {
+    say("push_state_off", accountOff);
+    button("push_on", true, async () => { await enablePush(); toast(T("saved")); pushPanel(u); });
+  }
 }
 
 async function copyText(text) {

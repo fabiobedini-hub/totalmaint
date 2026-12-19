@@ -37,6 +37,8 @@ class User(Base):
     lang: Mapped[str] = mapped_column(String(5), default="en")
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     email_reminders: Mapped[bool] = mapped_column(Boolean, default=True)
+    # notifications on the phone (web push) the day a task is due; off = none on any device
+    push_notifications: Mapped[bool] = mapped_column(Boolean, default=True)
     ical_token: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     # the group the app shows; None = the first group the user is a member of
     current_group_id: Mapped[Optional[int]] = mapped_column(ForeignKey("groups.id", ondelete="SET NULL"), nullable=True)
@@ -45,6 +47,19 @@ class User(Base):
     # set from TotalMant Admin: the person can't log in until unblocked
     blocked: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class PushSubscription(Base):
+    """One phone / browser that asked for notifications (web push). A user can have several."""
+    __tablename__ = "push_subscriptions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    endpoint: Mapped[str] = mapped_column(String(1000), unique=True)
+    p256dh: Mapped[str] = mapped_column(String(200))
+    auth: Mapped[str] = mapped_column(String(100))
+    user_agent: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    last_ok_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 
 
 class Group(Base):
@@ -229,6 +244,12 @@ class Task(Base):
     estimated_cost: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     last_reminded_on: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    # the day the "due today" phone notification went out (so it goes only once)
+    last_pushed_on: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    # seasonal pause, every year: months never done ("11,12,1,2,3") and/or a period "MM-DD" – "MM-DD"
+    skip_months: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    pause_from: Mapped[Optional[str]] = mapped_column(String(5), nullable=True)
+    pause_to: Mapped[Optional[str]] = mapped_column(String(5), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     asset: Mapped[Asset] = relationship(back_populates="tasks")

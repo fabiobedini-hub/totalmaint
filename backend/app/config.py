@@ -54,6 +54,9 @@ SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
 SMTP_USER = os.getenv("SMTP_USER", "")
 SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
 SMTP_FROM = os.getenv("SMTP_FROM", SMTP_USER)
+# Phone notifications (web push). The key is created by itself in the data folder; set these only to override.
+VAPID_SUBJECT = os.getenv("VAPID_SUBJECT", "")  # mailto:you@example.com (default: SMTP_FROM)
+VAPID_PRIVATE_KEY_FILE = Path(os.environ["VAPID_PRIVATE_KEY_FILE"]) if os.getenv("VAPID_PRIVATE_KEY_FILE") else None
 REMINDER_HOUR = int(os.getenv("REMINDER_HOUR", "7"))  # local hour for the daily reminder run
 
 FRONTEND_DIR = Path(os.getenv("FRONTEND_DIR", PROJECT_DIR / "frontend"))
@@ -81,4 +84,4 @@ ADMIN_DIR = Path(os.getenv("ADMIN_DIR", PROJECT_DIR / "admin"))
 BACKUP_DIR = Path(os.getenv("BACKUP_DIR", PROJECT_DIR / "backup"))
 # Where Adminer (raw database tool) answers; empty = same host as the console, port 8082
 ADMINER_URL = os.getenv("ADMINER_URL", "")
-APP_VERSION = "0.6.0"
+APP_VERSION = "0.7.0"

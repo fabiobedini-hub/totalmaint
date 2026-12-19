@@ -41,6 +41,7 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
       TZ: Europe/Oslo
       REMINDER_HOUR: ${REMINDER_HOUR:-7}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       SIGNUP: ${SIGNUP:-open}
       SIGNUP_CODE: ${SIGNUP_CODE:-}
       INVITE_DAYS: ${INVITE_DAYS:-14}

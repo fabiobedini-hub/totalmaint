@@ -41,6 +41,7 @@ NEW_COLUMNS = {
         "current_group_id": "INTEGER REFERENCES groups(id) ON DELETE SET NULL",
         "session_version": "INTEGER NOT NULL DEFAULT 0",
         "blocked": "BOOLEAN NOT NULL DEFAULT FALSE",
+        "push_notifications": "BOOLEAN NOT NULL DEFAULT TRUE",
     },
     "vendors": {
         "group_id": "INTEGER REFERENCES groups(id) ON DELETE CASCADE",
@@ -54,6 +55,10 @@ NEW_COLUMNS = {
         "vendor_status": "VARCHAR(12)",
         "vendor_requested_on": "DATE",
         "vendor_booked_for": "DATE",
+        "last_pushed_on": "DATE",
+        "skip_months": "VARCHAR(40)",
+        "pause_from": "VARCHAR(5)",
+        "pause_to": "VARCHAR(5)",
     },
     "assets": {
         "group_id": "INTEGER REFERENCES groups(id) ON DELETE CASCADE",

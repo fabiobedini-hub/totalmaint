@@ -102,6 +102,17 @@ script can be added if you want to keep it.)
   Security → Certificate (Let's Encrypt) + Login Portal → Advanced → Reverse Proxy from
   `https://totalmaint.<you>.synology.me` to `localhost:8080`. Open port 443 on the router.
 
+### Phone notifications
+On the day a task is due, everybody with notifications on gets one on their phone at
+`REMINDER_HOUR` (Settings → *Notifications on this device* → *Turn on on this device*, once per
+phone or PC). Each user can switch them off in their profile; a group admin can do it per member.
+* They need **https**: the reverse proxy above, or Tailscale's own https
+  (`tailscale serve` / HTTPS certificates in the Tailscale admin console, address
+  `https://<nas>.<tailnet>.ts.net`). Plain `http://ds723:8080` is not enough.
+* **iPhone/iPad** (iOS 16.4+): add the app to the Home Screen first and turn them on from there.
+* The server's signing key is `vapid_private.pem` in the data folder; it is created by itself.
+  Keep it (it is in the data folder backup): with a new key every phone has to turn them on again.
+
 ### Backups
 * Nightly DB dump (DSM Task Scheduler, user root):
   `docker exec totalmaint-db-1 pg_dump -U totalmaint totalmaint > /volume1/docker/totalmaint/backup/db-$(date +\%F).sql`

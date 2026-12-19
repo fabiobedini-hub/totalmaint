@@ -38,7 +38,7 @@ from .api import _new_reset, _purge_asset, signup_settings
 from .config import (ADMIN_ALLOW_NETS, ADMIN_DIR, ADMIN_PASSWORD, ADMIN_SESSION_HOURS, ADMINER_URL, APP_VERSION,
                      BACKUP_DIR, DATABASE_URL, INVITE_DAYS, PUBLIC_URL, RESET_HOURS, SECRET_KEY, SMTP_FROM,
                      SMTP_HOST, SMTP_PORT, SMTP_USER, UPLOAD_DIR)
-from .db import Base, SessionLocal, engine, get_db
+from .db import Base, SessionLocal, add_missing_columns, engine, get_db
 from .permissions import memberships_of
 from .reminders import send_mail
 
@@ -49,6 +49,7 @@ STARTED = datetime.now(timezone.utc)
 async def lifespan(_: FastAPI):
     # The app normally prepares the database; this covers the console starting first (new tables only).
     Base.metadata.create_all(engine)
+    add_missing_columns()
     with SessionLocal() as db:
         lists.seed(db)
     yield
@@ -885,7 +886,8 @@ TABLES = [("users", m.User), ("groups", m.Group), ("memberships", m.Membership),
           ("completions", m.Completion), ("spare_parts", m.SparePart), ("purchases", m.Purchase),
           ("warranties", m.Warranty), ("vendors", m.Vendor), ("attachments", m.Attachment),
           ("counter_readings", m.CounterReading), ("password_resets", m.PasswordReset), ("events", m.Event),
-          ("thing_kinds", m.ThingKind), ("template_defs", m.TemplateDef)]
+          ("thing_kinds", m.ThingKind), ("template_defs", m.TemplateDef),
+          ("push_subscriptions", m.PushSubscription)]
 
 
 @router.get("/system")

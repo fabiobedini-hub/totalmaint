@@ -506,3 +506,24 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--f
 /* text-style buttons on the log-in pages ("Forgot your password?", "Back to log in") */
 .auth button.link { border: 0; background: none; padding: 4px 2px; font: inherit; color: var(--fjord); font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .auth button.link:hover { color: var(--ink); }
+
+/* ---- seasonal pause */
+.entry.paused .bar { background: var(--ink-3); }
+.when.paused { background: var(--muted-soft); color: var(--ink-2); }
+.task-hero.paused { border-left-color: var(--ink-3); }
+.season { display: block; margin-bottom: 14px; }
+.season > span:first-child { display: block; font-size: .875rem; font-weight: 600; color: var(--ink-2); margin-bottom: 8px; }
+.season .check { margin-bottom: 8px; }
+.season .season-help { display: block; margin-top: 2px; }
+.month-chips { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 0 0 12px 28px; }
+@media (max-width: 520px) { .month-chips { grid-template-columns: repeat(4, 1fr); margin-left: 0; } }
+.mchip { position: relative; cursor: pointer; }
+.mchip input { position: absolute; opacity: 0; pointer-events: none; }
+.mchip span { display: block; text-align: center; padding: 6px 0; border: 1px solid var(--line); border-radius: 999px;
+  font-size: .85rem; background: var(--surface); text-transform: capitalize; }
+.mchip input:checked + span { background: var(--fjord); border-color: var(--fjord); color: var(--fjord-ink); }
+.mchip input:focus-visible + span { box-shadow: 0 0 0 3px var(--fjord-soft); }
+.mchip input:disabled + span { opacity: .6; cursor: default; }
+.season-period { display: grid; grid-template-columns: auto 64px 1fr; gap: 6px 8px; align-items: center; margin: 0 0 12px 28px; max-width: 360px; }
+@media (max-width: 520px) { .season-period { margin-left: 0; } }
+[hidden] { display: none !important; }

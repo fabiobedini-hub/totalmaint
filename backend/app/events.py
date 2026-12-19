@@ -23,6 +23,7 @@ KINDS = {
     "mail_sent": "E-mail sent",
     "mail_failed": "E-mail failed",
     "reminders": "Reminder run",
+    "push": "Phone notifications",
     "backup": "Backup",
     "admin": "Admin action",
     "admin_login": "Admin console log-in",

@@ -19,7 +19,8 @@ from .config import (INVITE_DAYS, MAX_UPLOAD_MB, PUBLIC_URL, RESET_HOURS, SIGNUP
                      UPLOAD_DIR)
 from .db import get_db
 from .lang import INDEX, default_group_name, norm
-from .recurrence import add_interval, next_counter_after_completion, next_due_after_completion
+from .recurrence import (add_interval, months_text, next_counter_after_completion, next_due_after_completion,
+                         parse_months, skip_pause, task_pause)
 from .services import (asset_total_cost, calendar_events, completion_out, part_out, task_out,
                        task_status, warranty_out)
 from .permissions import (ALL, PERMISSIONS, Ctx, clean, group_asset_ids, group_ctx, memberships_of, new_group,
@@ -202,6 +203,8 @@ def update_me(body: s.UserUpdate, user: m.User = Depends(current_user), db: Sess
         user.lang = body.lang
     if body.email_reminders is not None:
         user.email_reminders = body.email_reminders
+    if body.push_notifications is not None:
+        user.push_notifications = body.push_notifications
     if body.password:
         user.password_hash = hash_password(body.password)
     db.add(user)
@@ -310,7 +313,7 @@ def admin_reset_link(user_id: int, ctx: Ctx = Depends(require("members.manage"))
 def _member_out(mem: m.Membership) -> s.MemberOut:
     u = mem.user
     return s.MemberOut(id=u.id, name=u.name, email=u.email, lang=u.lang, is_admin=u.is_admin,
-                       email_reminders=u.email_reminders, role_id=mem.role_id, role_name=mem.role.name,
+                       email_reminders=u.email_reminders, push_notifications=u.push_notifications, role_id=mem.role_id, role_name=mem.role.name,
                        role_key=mem.role.key)
 
 
@@ -412,7 +415,7 @@ def update_user(user_id: int, body: s.UserUpdate, ctx: Ctx = Depends(require("me
         if user.id == ctx.user.id and not ctx.is_owner and not ("members.manage" in role.perm_set):
             raise HTTPException(400, "You cannot remove your own admin rights")
         mem.role_id = role.id
-    for field in ("name", "lang", "email_reminders"):
+    for field in ("name", "lang", "email_reminders", "push_notifications"):
         value = getattr(body, field)
         if value is not None:
             setattr(user, field, value)
@@ -810,9 +813,10 @@ def create_task(asset_id: int, body: s.TaskIn, ctx: Ctx = Depends(require("tasks
     _asset(db, ctx, asset_id)
     _check_component(db, asset_id, body.component_id)
     _check_refs(db, ctx, body)
-    t = m.Task(asset_id=asset_id, created_by_id=user.id, **body.model_dump())
+    t = m.Task(asset_id=asset_id, created_by_id=user.id, **_task_values(body))
     if t.next_due is None and t.interval_unit != "none":
         t.next_due = date.today()
+    t.next_due = skip_pause(t.next_due, *task_pause(t))
     asset = db.get(m.Asset, asset_id)
     if t.counter_interval and t.counter_next_due is None and asset.counter_value is not None:
         t.counter_next_due = asset.counter_value + t.counter_interval
@@ -820,6 +824,13 @@ def create_task(asset_id: int, body: s.TaskIn, ctx: Ctx = Depends(require("tasks
     db.commit()
     db.refresh(t)
     return task_out(t)
+
+
+def _task_values(body: s.TaskIn) -> dict:
+    """TaskIn -> Task columns (the months to skip are stored as text: '1,2,12')."""
+    v = body.model_dump()
+    v["skip_months"] = months_text(v.get("skip_months"))
+    return v
 
 
 @router.get("/tasks/{task_id}", response_model=s.TaskDetail)
@@ -835,8 +846,9 @@ def update_task(task_id: int, body: s.TaskIn, ctx: Ctx = Depends(require("tasks.
     _check_refs(db, ctx, body)
     if body.vendor_id != t.vendor_id:  # another vendor: the old request no longer counts
         t.vendor_status, t.vendor_requested_on, t.vendor_booked_for = None, None, None
-    for k, v in body.model_dump().items():
+    for k, v in _task_values(body).items():
         setattr(t, k, v)
+    t.next_due = skip_pause(t.next_due, *task_pause(t))  # a due date inside the pause moves after it
     if t.counter_interval and t.counter_next_due is None and t.asset.counter_value is not None:
         t.counter_next_due = t.asset.counter_value + t.counter_interval
     t.last_reminded_on = None
@@ -872,7 +884,7 @@ def complete_task(task_id: int, body: s.CompletionIn, ctx: Ctx = Depends(require
         reading = asset.counter_value  # nobody typed it: use the latest known value
     db.add(m.Completion(task_id=t.id, done_on=body.done_on, cost=body.cost, notes=body.notes, done_by_id=user.id,
                         counter_value=reading, vendor_id=body.vendor_id))
-    nxt = next_due_after_completion(body.done_on, t.interval_value, t.interval_unit)
+    nxt = skip_pause(next_due_after_completion(body.done_on, t.interval_value, t.interval_unit), *task_pause(t))
     by_counter = has_counter and bool(t.counter_interval)
     if by_counter:
         t.counter_next_due = next_counter_after_completion(reading, t.counter_interval, t.counter_next_due)
@@ -1390,12 +1402,14 @@ def costs(year: Optional[int] = None, asset_id: Optional[int] = None,
 
 
 @router.get("/interval-preview")
-def interval_preview(start: date, value: int, unit: str, _: m.User = Depends(current_user)):
-    """Small helper for the form: show the next three due dates."""
-    out, d = [], start
+def interval_preview(start: date, value: int, unit: str, skip_months: str = "", pause_from: Optional[str] = None,
+                     pause_to: Optional[str] = None, _: m.User = Depends(current_user)):
+    """Small helper for the form: show the next three due dates (after the seasonal pause, if any)."""
+    pause = (parse_months(skip_months), pause_from or None, pause_to or None)
+    out, d = [], skip_pause(start, *pause)
     for _ in range(3):
         if d is None:
             break
         out.append(d)
-        d = add_interval(d, value, unit)
+        d = skip_pause(add_interval(d, value, unit), *pause)
     return out

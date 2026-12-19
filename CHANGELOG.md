@@ -2,6 +2,15 @@
 
 Una riga per ogni modifica pubblicata. La più recente in alto.
 
+## 0.7.0 – 2026-12-19
+- **Notifiche sul telefono** il giorno in cui un'attività va fatta, all'ora dei promemoria (`REMINDER_HOUR`). Una notifica per persona: con un'attività sola mostra il nome e apre l'attività; con più attività mostra l'elenco e apre la Panoramica. Stesse regole delle e-mail: attività della famiglia, quelle non assegnate vanno a tutti.
+- Impostazioni → **Notifiche su questo dispositivo**: attiva/disattiva per ogni telefono o PC, e notifica di prova. Nel profilo la casella "Avvisami sul telefono…" le spegne su tutti i dispositivi; l'amministratore della famiglia può cambiarla per ogni membro (nella stessa finestra ora c'è anche la casella dei promemoria via e-mail).
+- Le notifiche funzionano solo con **https** (reverse proxy o https di Tailscale). Su iPhone l'app va prima aggiunta alla schermata Home (iOS 16.4+). La chiave del server (`vapid_private.pem` nella cartella dati) si crea da sola.
+- Uscendo dall'app il dispositivo smette di ricevere le notifiche di quella persona; chi entra dopo sullo stesso telefono le riceve per sé.
+- **Pausa stagionale** sulle attività: mesi in cui non si fa (es. novembre–marzo) e/o un periodo dell'anno (es. 15/10 – 15/4, anche a cavallo di capodanno). Una scadenza che cade nella pausa passa al primo giorno dopo: alla creazione, alla modifica, quando si segna come fatta e nel calendario.
+- Un'attività già scaduta prima della pausa resta "Pausa stagionale" finché dura la pausa (niente promemoria, non compare tra le scadute) e torna scaduta quando la stagione riprende.
+- Nuova tabella `push_subscriptions` e nuove colonne su `users` e `tasks`, aggiunte da sole all'avvio. Nuova dipendenza `pywebpush`: l'aggiornamento sul NAS ricostruisce l'immagine come sempre.
+
 ## 0.6.0 – 2026-12-08
 - **Liste predefinite in TotalMant Admin** (nuova voce nel menu): si possono modificare i **tipi di oggetto** (casa, auto, barca …) e i **modelli** di attività senza toccare il codice, in italiano, inglese e norvegese.
 - Tipi di oggetto: nuovo tipo (codice, nome nelle tre lingue, icona), rinomina, cambia icona, ordine (frecce su/giù), nascondi. Un tipo nascosto resta sugli oggetti che già lo hanno ma non si può scegliere per quelli nuovi. Si elimina solo un tipo aggiunto da te e non usato.

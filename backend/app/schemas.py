@@ -1,7 +1,9 @@
 from datetime import date, datetime
 from typing import Annotated, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from .recurrence import valid_md
 
 IntervalUnit = Literal["none", "days", "weeks", "months", "years"]
 # the types of thing live in the database (thing_kinds, edited in TotalMant Admin); the API checks the key
@@ -43,6 +45,7 @@ class UserUpdate(BaseModel):
     name: Optional[str] = None
     lang: Optional[Lang] = None
     email_reminders: Optional[bool] = None
+    push_notifications: Optional[bool] = None
     password: Optional[str] = Field(default=None, min_length=6)
     is_admin: Optional[bool] = None  # older app versions; use role_id
     role_id: Optional[int] = None
@@ -55,6 +58,7 @@ class UserOut(ORM):
     lang: str
     is_admin: bool
     email_reminders: bool
+    push_notifications: bool = True
 
 
 class TokenOut(BaseModel):
@@ -201,6 +205,37 @@ class TaskIn(BaseModel):
     counter_interval: Optional[float] = Field(default=None, ge=0)
     counter_next_due: Optional[float] = Field(default=None, ge=0)
     counter_remind_before: Optional[float] = Field(default=None, ge=0)
+    # seasonal pause (every year): months to skip, and/or a period "MM-DD" .. "MM-DD"
+    skip_months: list[Annotated[int, Field(ge=1, le=12)]] = []
+    pause_from: Optional[str] = Field(default=None, pattern=r"^\d{2}-\d{2}$")
+    pause_to: Optional[str] = Field(default=None, pattern=r"^\d{2}-\d{2}$")
+
+    @model_validator(mode="after")
+    def _pause_ok(self):
+        if len(set(self.skip_months)) >= 12:
+            raise ValueError("A task cannot skip every month of the year")
+        if bool(self.pause_from) != bool(self.pause_to):
+            raise ValueError("A pause needs both a start and an end day")
+        for d in (self.pause_from, self.pause_to):
+            if d and not valid_md(d):
+                raise ValueError(f"{d} is not a day of the year")
+        if self.pause_from and self.pause_from == self.pause_to:
+            raise ValueError("The pause must start and end on different days")
+        return self
+
+
+class PushKeys(BaseModel):
+    p256dh: str = Field(min_length=10, max_length=200)
+    auth: str = Field(min_length=4, max_length=100)
+
+
+class PushSubscriptionIn(BaseModel):
+    endpoint: str = Field(min_length=10, max_length=1000, pattern=r"^https://")
+    keys: PushKeys
+
+
+class PushEndpointIn(BaseModel):
+    endpoint: str = Field(max_length=1000)
 
 
 class CompletionIn(BaseModel):
@@ -261,7 +296,10 @@ class TaskOut(ORM):
     counter_left: Optional[float] = None
     estimated_cost: Optional[float]
     active: bool
-    status: str = "ok"  # overdue | due_soon | ok | none | inactive
+    skip_months: list[int] = []
+    pause_from: Optional[str] = None
+    pause_to: Optional[str] = None
+    status: str = "ok"  # overdue | due_soon | ok | none | inactive | paused
     last_done: Optional[date] = None
     total_cost: float = 0.0
 

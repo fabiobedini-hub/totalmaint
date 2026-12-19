@@ -4,6 +4,8 @@ sqlalchemy>=2.0
 python-multipart>=0.0.9
 python-dateutil>=2.9
 PyJWT>=2.8
+# phone notifications (web push)
+pywebpush>=2.0
 bcrypt>=4.1
 # Only needed when DATABASE_URL points at PostgreSQL (the NAS):
 psycopg[binary]>=3.2

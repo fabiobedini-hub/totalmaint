@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from . import models as m
 from . import schemas as s
 from .lang import pick
-from .recurrence import add_interval, counter_status, worst_status
+from .recurrence import add_interval, counter_status, in_pause, parse_months, skip_pause, task_pause, worst_status
 
 
 def counted(task: m.Task) -> bool:
@@ -33,7 +33,11 @@ def task_status(task: m.Task, today: date | None = None) -> str:
     if counted(task):
         by_counter = counter_status(task.asset.counter_value, task.counter_next_due,
                                     task.counter_interval, task.counter_remind_before)
-    return worst_status(by_date, by_counter) or "none"
+    status = worst_status(by_date, by_counter) or "none"
+    # overdue, but we are in the task's pause (winter for a summer job): it waits for the season
+    if status == "overdue" and in_pause(today, *task_pause(task)):
+        return "paused"
+    return status
 
 
 def counter_text(task: m.Task, lang: str) -> str:
@@ -77,6 +81,9 @@ def task_out(task: m.Task, detail: bool = False) -> s.TaskOut | s.TaskDetail:
         vendor_booked_for=task.vendor_booked_for,
         estimated_cost=task.estimated_cost,
         active=task.active,
+        skip_months=parse_months(task.skip_months),
+        pause_from=task.pause_from,
+        pause_to=task.pause_to,
         status=task_status(task),
         last_done=completions[0].done_on if completions else None,
         total_cost=round(sum(c.cost or 0 for c in completions), 2),
@@ -155,7 +162,7 @@ def calendar_events(db: Session, start: date, end: date, user_id: int | None = N
                     "projected": projected,
                     "status": task_status(t) if not projected else "ok",
                 })
-            due = add_interval(due, t.interval_value, t.interval_unit)
+            due = skip_pause(add_interval(due, t.interval_value, t.interval_unit), *task_pause(t))
             projected = True
             guard += 1
 
