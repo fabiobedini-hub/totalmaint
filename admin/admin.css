@@ -242,3 +242,17 @@ table.t tr.off td b { font-weight: 600; }
   dl.facts { grid-template-columns: 1fr; }
   dl.facts dt { padding-bottom: 0; border-bottom: 0; }
 }
+
+/* seasonal pause in the template editor */
+.pause { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line-2); }
+.pause-title { font-size: 12.5px; font-weight: 600; margin-bottom: 6px; }
+.pause-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 10px; }
+@media (max-width: 900px) { .pause-grid { grid-template-columns: 1fr; } }
+.pmonths { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.pmchip { position: relative; cursor: pointer; }
+.pmchip input { position: absolute; opacity: 0; pointer-events: none; }
+.pmchip span { display: block; text-align: center; padding: 4px 0; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; text-transform: capitalize; }
+.pmchip input:checked + span { background: var(--accent); border-color: var(--accent); color: #fff; }
+.pmchip input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pperiod { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; align-items: center; }
+.pperiod .season select:first-child { width: 70px; flex: none; }

@@ -1277,11 +1277,13 @@ def apply_template(asset_id: int, key: str = Query(...), start: Optional[date] =
             continue
         existing_tasks.add(title.lower())
         ckey = task.get("component")
+        pause = (sorted(task.get("skip_months") or []), task.get("pause_from"), task.get("pause_to"))
         db.add(m.Task(
             asset_id=asset.id, title=title, description=lists.task_text(task, "description", lang),
             interval_value=task["every"], interval_unit=unit,
             component_id=comp_by_key[ckey].id if ckey in comp_by_key else None,
-            next_due=due, remind_days_before=14 if season else 7 if unit in ("months", "years") else 1,
+            next_due=skip_pause(due, *pause), remind_days_before=14 if season else 7 if unit in ("months", "years") else 1,
+            skip_months=months_text(pause[0]), pause_from=pause[1], pause_to=pause[2],
             created_by_id=user.id,
         ))
         created += 1

@@ -13,7 +13,9 @@ Template data (JSON in TemplateDef.data):
   {"name": {"en", "no", "it"},
    "components": [{"key": "roof", "name": {"en", "no", "it"}}],
    "tasks": [{"title": {...}, "description": {...} or null, "every": 6, "unit": "months",
-              "component": "roof" or null, "season": "MM-DD" or null}]}
+              "component": "roof" or null, "season": "MM-DD" or null,
+              "skip_months": [11, 12, 1] (optional), "pause_from": "MM-DD" or null, "pause_to": "MM-DD" or null}]}
+  season = fixed first due date; skip_months / pause_from-pause_to = seasonal pause copied to the task.
 """
 import json
 import re
@@ -25,6 +27,7 @@ from sqlalchemy.orm import Session
 
 from . import models as m
 from .lang import LANGS, norm
+from .recurrence import valid_md
 from .templates_data import TASK_DESCRIPTIONS, TASK_TITLES_IT, TEMPLATES
 
 UNITS = ("days", "weeks", "months", "years")
@@ -216,8 +219,30 @@ def clean_template(raw: dict) -> dict:
                 date(2024, int(season[:2]), int(season[3:]))  # a leap year, so 02-29 is accepted
             except ValueError:
                 raise ValueError(f"Task {i}: the fixed date is not a real day")
-        tasks.append({"title": title, "description": desc if any(desc.values()) else None,
-                      "every": every, "unit": unit, "component": comp, "season": season})
+        try:
+            months = sorted({int(x) for x in t.get("skip_months") or []})
+        except (TypeError, ValueError):
+            months = [0]
+        if any(x < 1 or x > 12 for x in months):
+            raise ValueError(f"Task {i}: the pause months are not valid")
+        if len(months) == 12:
+            raise ValueError(f"Task {i}: the pause cannot cover every month")
+        p_from = (t.get("pause_from") or "").strip() or None
+        p_to = (t.get("pause_to") or "").strip() or None
+        if bool(p_from) != bool(p_to):
+            raise ValueError(f"Task {i}: the pause period needs both a start and an end day")
+        for d in (p_from, p_to):
+            if d and not valid_md(d):
+                raise ValueError(f"Task {i}: the pause period is not a real day")
+        if p_from and p_from == p_to:
+            raise ValueError(f"Task {i}: the pause period must start and end on different days")
+        item = {"title": title, "description": desc if any(desc.values()) else None,
+                "every": every, "unit": unit, "component": comp, "season": season}
+        if months:
+            item["skip_months"] = months
+        if p_from:
+            item["pause_from"], item["pause_to"] = p_from, p_to
+        tasks.append(item)
     if not tasks:
         raise ValueError("A template needs at least one task")
     return {"name": name, "components": comps, "tasks": tasks}

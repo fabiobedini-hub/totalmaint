@@ -9,6 +9,7 @@ Una riga per ogni modifica pubblicata. La più recente in alto.
 - Uscendo dall'app il dispositivo smette di ricevere le notifiche di quella persona; chi entra dopo sullo stesso telefono le riceve per sé.
 - **Pausa stagionale** sulle attività: mesi in cui non si fa (es. novembre–marzo) e/o un periodo dell'anno (es. 15/10 – 15/4, anche a cavallo di capodanno). Una scadenza che cade nella pausa passa al primo giorno dopo: alla creazione, alla modifica, quando si segna come fatta e nel calendario.
 - Un'attività già scaduta prima della pausa resta "Pausa stagionale" finché dura la pausa (niente promemoria, non compare tra le scadute) e torna scaduta quando la stagione riprende.
+- **Pausa stagionale anche nei modelli** (TotalMant Admin → Liste predefinite → modello): per ogni attività mesi da saltare e/o periodo dell'anno. Viene copiata nelle attività create dal modello, che poi si possono cambiare una per una. Le attività già create non cambiano.
 - Nuova tabella `push_subscriptions` e nuove colonne su `users` e `tasks`, aggiunte da sole all'avvio. Nuova dipendenza `pywebpush`: l'aggiornamento sul NAS ricostruisce l'immagine come sempre.
 
 ## 0.6.0 – 2026-12-08

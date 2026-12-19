@@ -62,6 +62,8 @@ const SERVER_ERRORS = [
   [/^(Name|Component \d+|Task \d+): the English text is required$/, (m) => T("err_en_text", m[1].replace(/^Name$/, T("tpl_name")).replace(/^Component/, T("component")).replace(/^Task/, T("task")))],
   [/^Task (\d+): 'every' must be/, (m) => T("err_every", m[1])],
   [/^Task (\d+): the fixed date/, (m) => T("err_season", m[1])],
+  [/^Task (\d+): the pause cannot cover every month$/, (m) => T("err_pause_all", m[1])],
+  [/^Task (\d+): the pause (months|period)/, (m) => T("err_pause", m[1])],
   [/^(.+) is the only owner of (.+), which has other members/s, (m) => ADMIN_I18N[LANG].err_only_owner ? T("err_only_owner", m[1], m[2]) : m[0]],
 ];
 function trError(msg) {
@@ -660,6 +662,17 @@ async function pageTemplate(main, id) {
   let seq = 0;
   const newKey = () => { let k; do { k = `c${Date.now().toString(36)}${seq++}`; } while (data.components.some((c) => c.key === k)); return k; };
   const months = Array.from({ length: 12 }, (_, i) => new Date(2024, i, 1).toLocaleDateString(LOCALE, { month: "long" }));
+  const monthsShort = Array.from({ length: 12 }, (_, i) => new Date(2024, i, 1).toLocaleDateString(LOCALE, { month: "short" }).replace(".", ""));
+  // day + month pickers ("–" = not set); cls = "s" (fixed date), "pf" / "pt" (pause from / to)
+  const dayMonth = (cls, md) => {
+    const mm = md ? String(Number(md.slice(0, 2))) : "", dd = md ? String(Number(md.slice(3))) : "";
+    return `<span class="season"><select class="${cls}day"><option value="">–</option>${Array.from({ length: 31 }, (_, d) => `<option ${String(d + 1) === dd ? "selected" : ""}>${d + 1}</option>`).join("")}</select>
+      <select class="${cls}month"><option value="">–</option>${months.map((mn, mi) => `<option value="${mi + 1}" ${String(mi + 1) === mm ? "selected" : ""}>${esc(mn)}</option>`).join("")}</select></span>`;
+  };
+  const readMd = (row, cls) => {
+    const m = $(`.${cls}month`, row).value, d = $(`.${cls}day`, row).value;
+    return m && d ? `${m.padStart(2, "0")}-${d.padStart(2, "0")}` : null;
+  };
 
   // read everything on screen back into `data` (before redrawing or saving)
   const collect = () => {
@@ -668,18 +681,22 @@ async function pageTemplate(main, id) {
     data.components = $$(".comp", main).map((row) => ({ key: row.dataset.key, name: readLangs(row, `c.${row.dataset.key}`) }));
     data.tasks = $$(".task", main).map((row) => {
       const i = row.dataset.i;
-      const m = $(".smonth", row).value, dd = $(".sday", row).value;
       const desc = readLangs(row, `d.${i}`);
-      return { title: readLangs(row, `t.${i}`), description: Object.values(desc).some(Boolean) ? desc : null,
+      const out = { title: readLangs(row, `t.${i}`), description: Object.values(desc).some(Boolean) ? desc : null,
         every: Number($(".every", row).value), unit: $(".unit", row).value, component: $(".tcomp", row).value || null,
-        season: m && dd ? `${m.padStart(2, "0")}-${dd.padStart(2, "0")}` : null };
+        season: readMd(row, "s") };
+      const skip = $$(".pm:checked", row).map((c) => Number(c.value));
+      if (skip.length) out.skip_months = skip;
+      const pf = readMd(row, "pf"), pt = readMd(row, "pt");
+      // half a period is sent as it is, so the server can say what is missing
+      if (pf || pt) { out.pause_from = pf; out.pause_to = pt; }
+      return out;
     });
   };
 
   const draw = () => {
     const compOpts = (sel) => `<option value="">${esc(T("no_component"))}</option>` + data.components.map((c) =>
       `<option value="${esc(c.key)}" ${c.key === sel ? "selected" : ""}>${esc(nm3(c.name) || T("new_component"))}</option>`).join("");
-    const sM = (s) => s ? String(Number(s.slice(0, 2))) : "", sD = (s) => s ? String(Number(s.slice(3))) : "";
     main.innerHTML = `<a class="crumb" href="#/lists">← ${esc(T("nav_lists"))}</a>
       <div class="headline"><h2>${esc(nm3(data.name) || T("add_template"))}</h2>${tpl ? statePills(tpl) : ""}<span class="grow" style="flex:1"></span>
         ${tpl?.builtin && tpl.customized ? `<button class="btn" id="treset">${esc(T("reset"))}</button>` : ""}
@@ -708,9 +725,17 @@ async function pageTemplate(main, id) {
             <label class="field"><span>${esc(T("unit"))}</span><select class="unit">${units.map((u) => `<option value="${u}" ${u === t.unit ? "selected" : ""}>${esc(T(`unit_${u}`))}</option>`).join("")}</select></label>
             <label class="field"><span>${esc(T("component"))}</span><select class="tcomp">${compOpts(t.component)}</select></label>
             <div class="field"><span title="${esc(T("season_help"))}">${esc(T("season"))} <span class="muted small">${esc(T("optional"))}</span></span>
-              <span class="season"><select class="sday"><option value="">–</option>${Array.from({ length: 31 }, (_, d) => `<option ${String(d + 1) === sD(t.season) ? "selected" : ""}>${d + 1}</option>`).join("")}</select>
-              <select class="smonth"><option value="">–</option>${months.map((mn, mi) => `<option value="${mi + 1}" ${String(mi + 1) === sM(t.season) ? "selected" : ""}>${esc(mn)}</option>`).join("")}</select></span></div>
+              ${dayMonth("s", t.season)}</div>
           </div>
+          <div class="pause"><div class="pause-title" title="${esc(T("pause_help"))}">${esc(T("pause"))} <span class="muted small">${esc(T("optional"))}</span></div>
+            <div class="pause-grid">
+              <div class="field"><span>${esc(T("pause_months"))}</span><div class="pmonths">${monthsShort.map((mn, mi) =>
+                `<label class="pmchip"><input type="checkbox" class="pm" value="${mi + 1}" ${(t.skip_months || []).includes(mi + 1) ? "checked" : ""}><span>${esc(mn)}</span></label>`).join("")}</div></div>
+              <div class="field"><span>${esc(T("pause_period"))}</span><div class="pperiod">
+                <span class="muted small">${esc(T("pause_from"))}</span>${dayMonth("pf", t.pause_from)}
+                <span class="muted small">${esc(T("pause_to"))}</span>${dayMonth("pt", t.pause_to)}</div></div>
+            </div>
+            <p class="muted small" style="margin:4px 0 0">${esc(T("pause_help"))}</p></div>
           <details ${t.description ? "" : ""}><summary>${esc(T("description"))}${t.description ? "" : ` <span class="muted small">(${esc(T("empty"))})</span>`}</summary>
             ${langInputs(`d.${i}`, t.description || {}, { textarea: true })}</details>
         </div>`).join("")}

@@ -109,3 +109,33 @@ def test_kind_rename_and_reset(api, admin):
     assert {k["key"]: k["name"] for k in api.get("/api/kinds")}["boat"] == "Seilbåt"
     admin.post("/api/kinds/boat/reset")
     assert {k["key"]: k["name"] for k in api.get("/api/kinds")}["boat"] == "Båt"
+
+
+def test_template_with_seasonal_pause(api, admin):
+    """Pause set in the console's template editor is copied to the tasks the template creates."""
+    body = {"kind": "home", "data": {
+        "name": {"en": "Garden – summer"}, "components": [],
+        "tasks": [
+            {"title": {"en": "Mow the lawn"}, "every": 2, "unit": "weeks", "skip_months": [11, 12, 1, 2, 3]},
+            {"title": {"en": "Clean the deck"}, "every": 1, "unit": "months", "pause_from": "10-15", "pause_to": "04-15"},
+        ]}}
+    r = admin.post("/api/templates", json=body)
+    assert r.status_code == 200, r.text
+    saved = admin.get(f"/api/templates/{r.json()['id']}").json()["data"]["tasks"]
+    assert saved[0]["skip_months"] == [1, 2, 3, 11, 12] and saved[1]["pause_from"] == "10-15"
+    key = next(t["key"] for t in api.get("/api/templates?kind=home") if t["name"] == "Garden – summer")
+    a = api.asset("House")
+    api.post(f"/api/assets/{a['id']}/apply-template?key={key}&start=2026-12-19", {})
+    by = {t["title"]: t for t in api.get(f"/api/assets/{a['id']}")["tasks"]}
+    assert by["Mow the lawn"]["next_due"] == "2027-04-01" and by["Mow the lawn"]["skip_months"] == [1, 2, 3, 11, 12]
+    assert by["Clean the deck"]["next_due"] == "2027-04-16" and by["Clean the deck"]["pause_to"] == "04-15"
+
+
+def test_template_pause_errors(admin):
+    def post(task):
+        return admin.post("/api/templates", json={"kind": "home", "data": {"name": {"en": "X"}, "components": [],
+                                                   "tasks": [{"title": {"en": "T"}, "every": 1, "unit": "years", **task}]}})
+    assert "every month" in post({"skip_months": list(range(1, 13))}).json()["detail"]
+    assert "start and an end" in post({"pause_from": "10-15"}).json()["detail"]
+    assert "real day" in post({"pause_from": "02-30", "pause_to": "03-01"}).json()["detail"]
+    assert "pause months" in post({"skip_months": [13]}).json()["detail"]
