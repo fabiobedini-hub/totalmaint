@@ -138,7 +138,7 @@ def due_today(db: Session, today: date, group_id: int | None = None) -> dict[int
             gids &= {group_id}
         mine = [t for t in tasks if t.asset.group_id in gids and t.assigned_to_id in (None, u.id)]
         if mine:
-            out[u.id] = sorted(mine, key=lambda t: (t.asset.name, t.title))
+            out[u.id] = sorted(mine, key=lambda t: (t.asset.name, t.title_in(u.lang)))
     return out
 
 
@@ -146,11 +146,11 @@ def _payload(user: m.User, tasks: list[m.Task], today: date) -> dict:
     lang = user.lang
     if len(tasks) == 1:
         t = tasks[0]
-        return {"title": pick(lang, "Today: ", "I dag: ", "Oggi: ") + t.title,
-                "body": t.asset.name + (f" – {t.component.name}" if t.component else ""),
+        return {"title": pick(lang, "Today: ", "I dag: ", "Oggi: ") + t.title_in(lang),
+                "body": t.asset.name + (f" – {t.component.name_in(lang)}" if t.component else ""),
                 "url": f"/#/task/{t.id}", "tag": f"tm-due-{today.isoformat()}"}
     n = len(tasks)
-    lines = [f"• {t.title} ({t.asset.name})" for t in tasks[:6]]
+    lines = [f"• {t.title_in(lang)} ({t.asset.name})" for t in tasks[:6]]
     if n > 6:
         lines.append(pick(lang, f"… and {n - 6} more", f"… og {n - 6} til", f"… e altre {n - 6}"))
     return {"title": pick(lang, f"{n} maintenance tasks today", f"{n} vedlikeholdsoppgaver i dag",
@@ -169,7 +169,7 @@ def run_once(db: Session, force: bool = False) -> list[dict]:
             continue
         user = db.get(m.User, user_id)
         res = send(db, user, _payload(user, tasks, today))
-        summary.append({"user": user.email, "tasks": [t.title for t in tasks], **res})
+        summary.append({"user": user.email, "tasks": [t.title_in(user.lang) for t in tasks], **res})
         if res["sent"]:
             notified.update(t.id for t in tasks)
     for tasks in per_user.values():

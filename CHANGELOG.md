@@ -2,6 +2,13 @@
 
 Una riga per ogni modifica pubblicata. La più recente in alto.
 
+## 0.7.1 – 2026-12-20
+- **Corretto**: le attività e i componenti creati da un modello restavano nella lingua di chi li aveva aggiunti, anche cambiando lingua nelle impostazioni. Ora titolo, descrizione e nome del componente seguono la lingua di chi legge: nell'app, nel calendario, nel feed iCal, nelle e-mail di promemoria e nelle notifiche sul telefono.
+- Se modifichi il titolo o la descrizione di un'attività (o il nome di un componente), il tuo testo resta com'è in tutte le lingue. Salvare senza cambiare il testo non lo blocca.
+- Le attività e i componenti già esistenti vengono collegati al loro modello all'avvio (cercando il testo in tutte e tre le lingue). Quelli scritti a mano restano come sono.
+- Applicare di nuovo lo stesso modello in un'altra lingua non crea più doppioni.
+- Nuove colonne `tasks.title_i18n`, `tasks.description_i18n` e `components.name_i18n`, aggiunte da sole all'avvio.
+
 ## 0.7.0 – 2026-12-19
 - **Notifiche sul telefono** il giorno in cui un'attività va fatta, all'ora dei promemoria (`REMINDER_HOUR`). Una notifica per persona: con un'attività sola mostra il nome e apre l'attività; con più attività mostra l'elenco e apre la Panoramica. Stesse regole delle e-mail: attività della famiglia, quelle non assegnate vanno a tutti.
 - Impostazioni → **Notifiche su questo dispositivo**: attiva/disattiva per ogni telefono o PC, e notifica di prova. Nel profilo la casella "Avvisami sul telefono…" le spegne su tutti i dispositivi; l'amministratore della famiglia può cambiarla per ogni membro (nella stessa finestra ora c'è anche la casella dei promemoria via e-mail).

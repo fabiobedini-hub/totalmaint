@@ -48,7 +48,7 @@ def ical_feed(token: str, db: Session = Depends(get_db)):
     today = date.today()
     group_ids = list(db.scalars(select(m.Membership.group_id).where(m.Membership.user_id == user.id)))
     events = calendar_events(db, today - timedelta(days=60), today + timedelta(days=365), user.id,
-                             group_ids=group_ids)
+                             group_ids=group_ids, lang=lang)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
     lines = [

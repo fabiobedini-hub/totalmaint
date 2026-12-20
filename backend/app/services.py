@@ -52,7 +52,8 @@ def counter_text(task: m.Task, lang: str) -> str:
     return txt
 
 
-def task_out(task: m.Task, detail: bool = False) -> s.TaskOut | s.TaskDetail:
+def task_out(task: m.Task, detail: bool = False, lang: str | None = None) -> s.TaskOut | s.TaskDetail:
+    """lang: the reader's language – titles copied from a template are shown in it."""
     completions = task.completions
     data = dict(
         id=task.id,
@@ -60,9 +61,9 @@ def task_out(task: m.Task, detail: bool = False) -> s.TaskOut | s.TaskDetail:
         asset_name=task.asset.name if task.asset else "",
         asset_kind=task.asset.kind if task.asset else "",
         component_id=task.component_id,
-        component_name=task.component.name if task.component else None,
-        title=task.title,
-        description=task.description,
+        component_name=task.component.name_in(lang) if task.component else None,
+        title=task.title_in(lang),
+        description=task.description_in(lang),
         interval_value=task.interval_value,
         interval_unit=task.interval_unit,
         next_due=task.next_due,
@@ -112,20 +113,20 @@ def completion_out(c: m.Completion) -> s.CompletionOut:
     )
 
 
-def part_out(p: m.SparePart) -> s.PartOut:
+def part_out(p: m.SparePart, lang: str | None = None) -> s.PartOut:
     out = s.PartOut.model_validate(p)
     out.asset_name = p.asset.name if p.asset else ""
-    out.component_name = p.component.name if p.component else None
+    out.component_name = p.component.name_in(lang) if p.component else None
     if p.vendor:  # always show the vendor's current name
         out.supplier = p.vendor.company
     out.below_min = p.min_qty > 0 and p.qty_in_stock < p.min_qty
     return out
 
 
-def warranty_out(w: m.Warranty) -> s.WarrantyOut:
+def warranty_out(w: m.Warranty, lang: str | None = None) -> s.WarrantyOut:
     out = s.WarrantyOut.model_validate(w)
     out.asset_name = w.asset.name if w.asset else ""
-    out.component_name = w.component.name if w.component else None
+    out.component_name = w.component.name_in(lang) if w.component else None
     out.expired = bool(w.end_date and w.end_date < date.today())
     return out
 
@@ -138,7 +139,8 @@ def asset_total_cost(db: Session, asset_id: int) -> float:
 
 
 def calendar_events(db: Session, start: date, end: date, user_id: int | None = None,
-                    asset_id: int | None = None, group_ids: list[int] | None = None) -> list[dict]:
+                    asset_id: int | None = None, group_ids: list[int] | None = None,
+                    lang: str | None = None) -> list[dict]:
     """Task due dates (with future recurrences projected), completions and warranty end dates in [start, end].
     group_ids: only things of these groups (always given by the API; None = everything)."""
     events: list[dict] = []
@@ -158,7 +160,7 @@ def calendar_events(db: Session, start: date, end: date, user_id: int | None = N
             if due >= start:
                 events.append({
                     "type": "task", "id": t.id, "date": due.isoformat(),
-                    "title": t.title, "asset": t.asset.name, "asset_kind": t.asset.kind,
+                    "title": t.title_in(lang), "asset": t.asset.name, "asset_kind": t.asset.kind,
                     "projected": projected,
                     "status": task_status(t) if not projected else "ok",
                 })
@@ -178,7 +180,7 @@ def calendar_events(db: Session, start: date, end: date, user_id: int | None = N
     for t in db.scalars(bq):
         events.append({
             "type": "booked", "id": t.id, "date": t.vendor_booked_for.isoformat(),
-            "title": f"{t.title} – {t.vendor.company}" if t.vendor else t.title,
+            "title": f"{t.title_in(lang)} – {t.vendor.company}" if t.vendor else t.title_in(lang),
             "asset": t.asset.name, "asset_kind": t.asset.kind, "projected": False, "status": "booked",
         })
 
@@ -193,7 +195,7 @@ def calendar_events(db: Session, start: date, end: date, user_id: int | None = N
     for c in db.scalars(cq):
         events.append({
             "type": "done", "id": c.task_id, "date": c.done_on.isoformat(),
-            "title": c.task.title, "asset": c.task.asset.name, "asset_kind": c.task.asset.kind,
+            "title": c.task.title_in(lang), "asset": c.task.asset.name, "asset_kind": c.task.asset.kind,
             "projected": False, "status": "done",
         })
 

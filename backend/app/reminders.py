@@ -67,7 +67,7 @@ def _compose(user: m.User, tasks: list[m.Task]) -> EmailMessage:
         ctext = counter_text(t, lang) if t.counter_interval else ""
         if ctext:
             parts.append(ctext)
-        lines.append(f"• {t.title} – {t.asset.name}" + (f" ({'; '.join(parts)})" if parts else ""))
+        lines.append(f"• {t.title_in(lang)} – {t.asset.name}" + (f" ({'; '.join(parts)})" if parts else ""))
     msg = EmailMessage()
     msg["Subject"] = pick(lang, f"Maintenance: {len(tasks)} task(s) need attention",
                           f"Vedlikehold: {len(tasks)} oppgave(r) venter",
@@ -101,7 +101,7 @@ def run_once(db: Session, force: bool = False) -> list[dict]:
         else:
             error = "SMTP_HOST is not set in .env, so nothing was sent (only logged)"
             log.info("[no SMTP configured] would e-mail %s about %d task(s)", user.email, len(tasks))
-        summary.append({"user": user.email, "tasks": [t.title for t in tasks], "sent": sent, "error": error})
+        summary.append({"user": user.email, "tasks": [t.title_in(user.lang) for t in tasks], "sent": sent, "error": error})
         if SMTP_HOST:
             events.log(db, "mail_sent" if sent else "mail_failed",
                        f"Reminder to {user.email}: {len(tasks)} task(s)" + (f" – {error}" if error else ""), user)
@@ -221,7 +221,7 @@ async def scheduler_loop() -> None:
 def preview(ctx: Ctx = Depends(require("members.manage")), db: Session = Depends(get_db)):
     """What would be sent right now to the members of your group (does not send anything)."""
     return [
-        {"user": db.get(m.User, uid).email, "tasks": [f"{t.title} ({t.next_due})" for t in tasks]}
+        {"user": db.get(m.User, uid).email, "tasks": [f"{t.title_in(ctx.user.lang)} ({t.next_due})" for t in tasks]}
         for uid, tasks in collect(db, ctx.group.id).items()
     ]
 

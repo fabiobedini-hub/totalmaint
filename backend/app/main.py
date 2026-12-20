@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import api, ical, lists, push, reminders
 from .config import APP_VERSION, DATABASE_URL, FRONTEND_DIR
-from .db import Base, SessionLocal, add_missing_columns, engine, link_part_suppliers
+from .db import Base, SessionLocal, add_missing_columns, engine, link_part_suppliers, link_template_texts
 from .permissions import migrate_to_groups
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -43,6 +43,10 @@ async def lifespan(_: FastAPI):
         seeded = lists.seed(db)
     if seeded:
         log.info("Database: default lists – %s", ", ".join(seeded[:10]) + (" …" if len(seeded) > 10 else ""))
+    # tasks/components copied from a template before they kept every language: link them to it
+    linked = link_template_texts()
+    if linked:
+        log.info("Database: %s tasks/components now follow the reader's language", linked)
     log.info("Database: %s", DATABASE_URL.split("@")[-1])
     task = asyncio.create_task(reminders.scheduler_loop())
     yield

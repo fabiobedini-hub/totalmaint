@@ -22,6 +22,7 @@ TemplateDef  = a predefined bundle of components and tasks for one kind; edited 
 from datetime import date, datetime
 from typing import Optional
 
+from .lang import localized
 from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -214,8 +215,13 @@ class Component(Base):
     serial_number: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     installed_on: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # from a template: the name in every language (JSON {"en","no","it"}); None once the user renames it
+    name_i18n: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     asset: Mapped[Asset] = relationship(back_populates="components")
+
+    def name_in(self, lang: str | None) -> str:
+        return localized(self.name, self.name_i18n, lang)
 
 
 class Task(Base):
@@ -250,6 +256,10 @@ class Task(Base):
     skip_months: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
     pause_from: Mapped[Optional[str]] = mapped_column(String(5), nullable=True)
     pause_to: Mapped[Optional[str]] = mapped_column(String(5), nullable=True)
+    # from a template: title / description in every language (JSON {"en","no","it"}), so the task
+    # follows the reader's language. Cleared when the user writes their own text.
+    title_i18n: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    description_i18n: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     asset: Mapped[Asset] = relationship(back_populates="tasks")
@@ -260,6 +270,12 @@ class Task(Base):
     completions: Mapped[list["Completion"]] = relationship(
         back_populates="task", cascade="all, delete-orphan", order_by="Completion.done_on.desc()"
     )
+
+    def title_in(self, lang: str | None) -> str:
+        return localized(self.title, self.title_i18n, lang)
+
+    def description_in(self, lang: str | None) -> str | None:
+        return localized(self.description, self.description_i18n, lang)
 
 
 class Completion(Base):

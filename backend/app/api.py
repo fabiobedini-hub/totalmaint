@@ -18,7 +18,7 @@ from .auth import create_token, current_user, hash_password, new_ical_token, ver
 from .config import (INVITE_DAYS, MAX_UPLOAD_MB, PUBLIC_URL, RESET_HOURS, SIGNUP_CODE, SIGNUP_ENABLED, SMTP_HOST,
                      UPLOAD_DIR)
 from .db import get_db
-from .lang import INDEX, default_group_name, norm
+from .lang import INDEX, LANGS, as_json, default_group_name, norm
 from .recurrence import (add_interval, months_text, next_counter_after_completion, next_due_after_completion,
                          parse_months, skip_pause, task_pause)
 from .services import (asset_total_cost, calendar_events, completion_out, part_out, task_out,
@@ -666,15 +666,15 @@ def create_asset(body: s.AssetIn, ctx: Ctx = Depends(require("assets.create")), 
 @router.get("/assets/{asset_id}", response_model=s.AssetDetail)
 def get_asset(asset_id: int, ctx: Ctx = Depends(group_ctx), db: Session = Depends(get_db)):
     a = _asset(db, ctx, asset_id)
-    tasks = sorted(a.tasks, key=lambda t: (not t.active, t.next_due or date.max, t.title))
+    tasks = sorted(a.tasks, key=lambda t: (not t.active, t.next_due or date.max, t.title_in(ctx.user.lang)))
     attachments = db.scalars(select(m.Attachment).where(
         m.Attachment.entity_type == "asset", m.Attachment.entity_id == a.id)).all()
     return s.AssetDetail(
         **s.AssetOut.model_validate(a).model_dump(),
-        components=[s.ComponentOut.model_validate(c) for c in sorted(a.components, key=lambda c: c.name)],
-        tasks=[task_out(t) for t in tasks],
-        parts=[part_out(p) for p in sorted(a.parts, key=lambda p: p.name)],
-        warranties=[warranty_out(w) for w in sorted(a.warranties, key=lambda w: w.end_date or date.max)],
+        components=[component_out(c, ctx.user.lang) for c in sorted(a.components, key=lambda c: c.name_in(ctx.user.lang))],
+        tasks=[task_out(t, lang=ctx.user.lang) for t in tasks],
+        parts=[part_out(p, lang=ctx.user.lang) for p in sorted(a.parts, key=lambda p: p.name)],
+        warranties=[warranty_out(w, lang=ctx.user.lang) for w in sorted(a.warranties, key=lambda w: w.end_date or date.max)],
         attachments=[s.AttachmentOut.model_validate(x) for x in attachments],
         total_cost=asset_total_cost(db, a.id),
         readings=[s.CounterReadingOut.model_validate(r) for r in db.scalars(
@@ -759,17 +759,25 @@ def create_component(asset_id: int, body: s.ComponentIn, ctx: Ctx = Depends(requ
     c = m.Component(asset_id=asset_id, **body.model_dump())
     db.add(c)
     db.commit()
-    return c
+    return component_out(c, ctx.user.lang)
 
 
 @router.put("/components/{component_id}", response_model=s.ComponentOut)
 def update_component(component_id: int, body: s.ComponentIn, ctx: Ctx = Depends(require("components.edit")),
                      db: Session = Depends(get_db)):
     c = _mine(db, ctx, m.Component, component_id)
+    if body.name != c.name_in(ctx.user.lang):  # renamed by the user: no longer the template's text
+        c.name_i18n = None
     for k, v in body.model_dump().items():
         setattr(c, k, v)
     db.commit()
-    return c
+    return component_out(c, ctx.user.lang)
+
+
+def component_out(c: m.Component, lang: str | None) -> s.ComponentOut:
+    out = s.ComponentOut.model_validate(c)
+    out.name = c.name_in(lang)
+    return out
 
 
 @router.delete("/components/{component_id}")
@@ -797,7 +805,7 @@ def list_tasks(
         q = q.where(m.Task.asset_id == asset_id)
     if mine:
         q = q.where((m.Task.assigned_to_id == user.id) | (m.Task.assigned_to_id.is_(None)))
-    tasks = [task_out(t) for t in db.scalars(q)]
+    tasks = [task_out(t, lang=ctx.user.lang) for t in db.scalars(q)]
     if status == "open":
         tasks = [t for t in tasks if t.status in ("overdue", "due_soon")]
     elif status:
@@ -823,7 +831,7 @@ def create_task(asset_id: int, body: s.TaskIn, ctx: Ctx = Depends(require("tasks
     db.add(t)
     db.commit()
     db.refresh(t)
-    return task_out(t)
+    return task_out(t, lang=ctx.user.lang)
 
 
 def _task_values(body: s.TaskIn) -> dict:
@@ -835,7 +843,7 @@ def _task_values(body: s.TaskIn) -> dict:
 
 @router.get("/tasks/{task_id}", response_model=s.TaskDetail)
 def get_task(task_id: int, ctx: Ctx = Depends(group_ctx), db: Session = Depends(get_db)):
-    return task_out(_mine(db, ctx, m.Task, task_id), detail=True)
+    return task_out(_mine(db, ctx, m.Task, task_id), detail=True, lang=ctx.user.lang)
 
 
 @router.put("/tasks/{task_id}", response_model=s.TaskOut)
@@ -846,6 +854,11 @@ def update_task(task_id: int, body: s.TaskIn, ctx: Ctx = Depends(require("tasks.
     _check_refs(db, ctx, body)
     if body.vendor_id != t.vendor_id:  # another vendor: the old request no longer counts
         t.vendor_status, t.vendor_requested_on, t.vendor_booked_for = None, None, None
+    # text from a template follows the reader's language; once the user writes their own, it stays as written
+    if body.title != t.title_in(ctx.user.lang):
+        t.title_i18n = None
+    if (body.description or None) != (t.description_in(ctx.user.lang) or None):
+        t.description_i18n = None
     for k, v in _task_values(body).items():
         setattr(t, k, v)
     t.next_due = skip_pause(t.next_due, *task_pause(t))  # a due date inside the pause moves after it
@@ -854,7 +867,7 @@ def update_task(task_id: int, body: s.TaskIn, ctx: Ctx = Depends(require("tasks.
     t.last_reminded_on = None
     db.commit()
     db.refresh(t)
-    return task_out(t)
+    return task_out(t, lang=ctx.user.lang)
 
 
 @router.delete("/tasks/{task_id}")
@@ -895,7 +908,7 @@ def complete_task(task_id: int, body: s.CompletionIn, ctx: Ctx = Depends(require
     t.last_reminded_on = None
     db.commit()
     db.refresh(t)
-    return task_out(t, detail=True)
+    return task_out(t, detail=True, lang=ctx.user.lang)
 
 
 @router.patch("/tasks/{task_id}/vendor-status", response_model=s.TaskOut)
@@ -919,7 +932,7 @@ def set_vendor_status(task_id: int, body: s.VendorStatusIn, ctx: Ctx = Depends(r
         t.vendor_requested_on = t.vendor_requested_on or date.today()
     db.commit()
     db.refresh(t)
-    return task_out(t)
+    return task_out(t, lang=ctx.user.lang)
 
 
 @router.delete("/completions/{completion_id}")
@@ -968,8 +981,8 @@ def vendor_history(vendor_id: int, ctx: Ctx = Depends(group_ctx), db: Session = 
     year_start = date(date.today().year, 1, 1)
     return s.VendorHistory(
         vendor=_vendor_out(db, v),
-        open_tasks=sorted([task_out(t) for t in tasks], key=lambda t: (t.next_due or date.max, t.title)),
-        jobs=[s.VendorJob(completion_id=c.id, task_id=c.task_id, task_title=c.task.title, asset_id=c.task.asset_id,
+        open_tasks=sorted([task_out(t, lang=ctx.user.lang) for t in tasks], key=lambda t: (t.next_due or date.max, t.title)),
+        jobs=[s.VendorJob(completion_id=c.id, task_id=c.task_id, task_title=c.task.title_in(ctx.user.lang), asset_id=c.task.asset_id,
                           asset_name=c.task.asset.name, done_on=c.done_on, cost=c.cost, notes=c.notes) for c in comps],
         total_spent=round(sum(c.cost or 0 for c in comps), 2),
         spent_this_year=round(sum(c.cost or 0 for c in comps if c.done_on >= year_start), 2),
@@ -1026,7 +1039,7 @@ def create_part(asset_id: int, body: s.PartIn, ctx: Ctx = Depends(require("parts
     db.add(p)
     db.commit()
     db.refresh(p)
-    return part_out(p)
+    return part_out(p, lang=ctx.user.lang)
 
 
 @router.put("/parts/{part_id}", response_model=s.PartOut)
@@ -1039,7 +1052,7 @@ def update_part(part_id: int, body: s.PartIn, ctx: Ctx = Depends(require("parts.
         setattr(p, k, v)
     db.commit()
     db.refresh(p)
-    return part_out(p)
+    return part_out(p, lang=ctx.user.lang)
 
 
 @router.delete("/parts/{part_id}")
@@ -1055,7 +1068,7 @@ def delete_part(part_id: int, ctx: Ctx = Depends(require("parts.manage")), db: S
 def shopping_list(ctx: Ctx = Depends(group_ctx), db: Session = Depends(get_db)):
     """Parts flagged for purchase, plus anything below its minimum stock."""
     parts = db.scalars(select(m.SparePart).where(m.SparePart.asset_id.in_(group_asset_ids(db, ctx.group.id)))).all()
-    out = [part_out(p) for p in parts if p.on_shopping_list or (p.min_qty > 0 and p.qty_in_stock < p.min_qty)]
+    out = [part_out(p, lang=ctx.user.lang) for p in parts if p.on_shopping_list or (p.min_qty > 0 and p.qty_in_stock < p.min_qty)]
     out.sort(key=lambda p: (p.supplier or "~", p.name))
     return out
 
@@ -1082,7 +1095,7 @@ def mark_bought(part_id: int, body: Optional[s.PurchaseIn] = None, ctx: Ctx = De
     p.on_shopping_list = False
     db.commit()
     db.refresh(p)
-    out = part_out(p)
+    out = part_out(p, lang=ctx.user.lang)
     out.last_purchase_id = purchase.id  # lets the app attach the receipt right away
     return out
 
@@ -1118,7 +1131,7 @@ def delete_purchase(purchase_id: int, ctx: Ctx = Depends(require("history.delete
 @router.get("/warranties", response_model=list[s.WarrantyOut])
 def list_warranties(ctx: Ctx = Depends(group_ctx), db: Session = Depends(get_db)):
     ws = db.scalars(select(m.Warranty).where(m.Warranty.asset_id.in_(group_asset_ids(db, ctx.group.id)))).all()
-    return sorted([warranty_out(w) for w in ws], key=lambda w: w.end_date or date.max)
+    return sorted([warranty_out(w, lang=ctx.user.lang) for w in ws], key=lambda w: w.end_date or date.max)
 
 
 @router.post("/assets/{asset_id}/warranties", response_model=s.WarrantyOut)
@@ -1130,7 +1143,7 @@ def create_warranty(asset_id: int, body: s.WarrantyIn, ctx: Ctx = Depends(requir
     db.add(w)
     db.commit()
     db.refresh(w)
-    return warranty_out(w)
+    return warranty_out(w, lang=ctx.user.lang)
 
 
 @router.put("/warranties/{warranty_id}", response_model=s.WarrantyOut)
@@ -1142,7 +1155,7 @@ def update_warranty(warranty_id: int, body: s.WarrantyIn, ctx: Ctx = Depends(req
         setattr(w, k, v)
     db.commit()
     db.refresh(w)
-    return warranty_out(w)
+    return warranty_out(w, lang=ctx.user.lang)
 
 
 @router.delete("/warranties/{warranty_id}")
@@ -1250,19 +1263,24 @@ def apply_template(asset_id: int, key: str = Query(...), start: Optional[date] =
     lang = norm(user.lang)
     start = start or date.today()
 
-    existing_components = {c.name.lower(): c for c in asset.components}
+    # already there (in any language) = reused, not added twice
+    existing_components = {}
+    for c in asset.components:
+        for x in LANGS:
+            existing_components.setdefault(c.name_in(x).lower(), c)
     comp_by_key: dict[str, m.Component] = {}
     for c in tpl["components"]:
         name = c["name"].get(lang) or c["name"]["en"]
-        comp = existing_components.get(name.lower())
+        comp = next((existing_components[n.lower()] for n in c["name"].values()
+                     if n and n.lower() in existing_components), None)
         if comp is None:
-            comp = m.Component(asset_id=asset.id, name=name)
+            comp = m.Component(asset_id=asset.id, name=name, name_i18n=as_json(c["name"]))
             db.add(comp)
             db.flush()
             existing_components[name.lower()] = comp
         comp_by_key[c["key"]] = comp
 
-    existing_tasks = {t.title.lower() for t in asset.tasks}
+    existing_tasks = {t.title_in(x).lower() for t in asset.tasks for x in LANGS}
     created = 0
     for task in tpl["tasks"]:
         unit, season = task["unit"], task.get("season")
@@ -1273,13 +1291,14 @@ def apply_template(asset_id: int, key: str = Query(...), start: Optional[date] =
             due = _day_in_year(start.year, month, day)
             if due < start - timedelta(days=30):  # just passed (within a month) = still to do now
                 due = _day_in_year(start.year + 1, month, day)
-        if title.lower() in existing_tasks:
+        if any((x or "").lower() in existing_tasks for x in task["title"].values()):
             continue
         existing_tasks.add(title.lower())
         ckey = task.get("component")
         pause = (sorted(task.get("skip_months") or []), task.get("pause_from"), task.get("pause_to"))
         db.add(m.Task(
             asset_id=asset.id, title=title, description=lists.task_text(task, "description", lang),
+            title_i18n=as_json(task["title"]), description_i18n=as_json(task.get("description")),
             interval_value=task["every"], interval_unit=unit,
             component_id=comp_by_key[ckey].id if ckey in comp_by_key else None,
             next_due=skip_pause(due, *pause), remind_days_before=14 if season else 7 if unit in ("months", "years") else 1,
@@ -1312,7 +1331,7 @@ def dashboard(mine: bool = False, asset_id: Optional[int] = None,
         q = q.where(m.Task.asset_id == asset_id)
     if mine:
         q = q.where((m.Task.assigned_to_id == user.id) | (m.Task.assigned_to_id.is_(None)))
-    tasks = [task_out(t) for t in db.scalars(q)]
+    tasks = [task_out(t, lang=ctx.user.lang) for t in db.scalars(q)]
     overdue = sorted([t for t in tasks if t.status == "overdue"], key=lambda t: t.next_due or date.min)
     due_soon = sorted([t for t in tasks if t.status == "due_soon"], key=lambda t: t.next_due or date.min)
     upcoming = sorted(
@@ -1337,7 +1356,7 @@ def dashboard(mine: bool = False, asset_id: Optional[int] = None,
     recent_work = db.scalars(cq.order_by(m.Completion.done_on.desc(), m.Completion.id.desc()).limit(8)).all()
     recent_buys = db.scalars(pq_cost.order_by(m.Purchase.bought_on.desc(), m.Purchase.id.desc()).limit(8)).all()
     recent = [
-        {**completion_out(c).model_dump(), "kind": "work", "task_title": c.task.title,
+        {**completion_out(c).model_dump(), "kind": "work", "task_title": c.task.title_in(ctx.user.lang),
          "asset_name": c.task.asset.name, "asset_id": c.task.asset_id, "date": c.done_on}
         for c in recent_work
     ] + [
@@ -1354,7 +1373,7 @@ def dashboard(mine: bool = False, asset_id: Optional[int] = None,
     if asset_id:
         wq = wq.where(m.Warranty.asset_id == asset_id)
         pq = pq.where(m.SparePart.asset_id == asset_id)
-    warranties = [warranty_out(w) for w in db.scalars(wq)]
+    warranties = [warranty_out(w, lang=ctx.user.lang) for w in db.scalars(wq)]
     parts = db.scalars(pq).all()
     shopping = sum(1 for p in parts if p.on_shopping_list or (p.min_qty > 0 and p.qty_in_stock < p.min_qty))
 
@@ -1377,7 +1396,7 @@ def calendar(start: date, end: date, mine: bool = False, asset_id: Optional[int]
              ctx: Ctx = Depends(group_ctx), db: Session = Depends(get_db)):
     if (end - start).days > 400:
         raise HTTPException(400, "Range too large")
-    return calendar_events(db, start, end, ctx.user.id if mine else None, asset_id, [ctx.group.id])
+    return calendar_events(db, start, end, ctx.user.id if mine else None, asset_id, [ctx.group.id], lang=ctx.user.lang)
 
 
 @router.get("/costs")
@@ -1394,7 +1413,7 @@ def costs(year: Optional[int] = None, asset_id: Optional[int] = None,
         cq = cq.where(m.Task.asset_id == asset_id)
         pq = pq.where(m.Purchase.asset_id == asset_id)
     rows = [
-        {"kind": "work", "date": c.done_on, "title": c.task.title, "asset_name": c.task.asset.name, "cost": c.cost}
+        {"kind": "work", "date": c.done_on, "title": c.task.title_in(ctx.user.lang), "asset_name": c.task.asset.name, "cost": c.cost}
         for c in db.scalars(cq)
     ] + [
         {"kind": "purchase", "date": b.bought_on, "title": f"{b.part_name} × {b.qty}", "asset_name": b.asset.name, "cost": b.total}
