@@ -129,6 +129,7 @@ window.I18N = {
     pause_months: (m) => `not in ${m}`, pause_range: (a, b) => `paused ${a} – ${b}`, paused: "Season pause",
     error_generic: "Something went wrong. Check that the server is running.",
     offline: "You're offline. Showing what was loaded last.",
+    version_n: (v) => `Version ${v}`,
     attachments_for: "Files",
     receipt_or_doc: "Receipt or document", docs_and_receipts: "Documents and receipts", attach_receipt: "Attach receipt",
 
@@ -308,6 +309,7 @@ window.I18N = {
     pause_months: (m) => `ikke i ${m}`, pause_range: (a, b) => `pause ${a} – ${b}`, paused: "Sesongpause",
     error_generic: "Noe gikk galt. Sjekk at serveren kjører.",
     offline: "Du er frakoblet. Viser det som sist ble lastet.",
+    version_n: (v) => `Versjon ${v}`,
     attachments_for: "Filer",
     receipt_or_doc: "Kvittering eller dokument", docs_and_receipts: "Dokumenter og kvitteringer", attach_receipt: "Legg ved kvittering",
 
@@ -487,6 +489,7 @@ window.I18N = {
     pause_months: (m) => `esclusi ${m}`, pause_range: (a, b) => `in pausa ${a} – ${b}`, paused: "Pausa stagionale",
     error_generic: "Qualcosa è andato storto. Controlla che il server sia acceso.",
     offline: "Sei offline. Vedi quello che era stato caricato l'ultima volta.",
+    version_n: (v) => `Versione ${v}`,
     attachments_for: "File",
     receipt_or_doc: "Scontrino o documento", docs_and_receipts: "Documenti e scontrini", attach_receipt: "Allega scontrino",
 

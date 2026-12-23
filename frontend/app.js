@@ -2,6 +2,9 @@
    Talks to the FastAPI backend under /api. Works as a PWA (installable on phone and desktop). */
 "use strict";
 
+// Version of the app files on this device (shown in Settings). Keep equal to APP_VERSION in backend/app/config.py.
+const APP_VERSION = "0.8.1";
+
 // ---------------------------------------------------------------- state & helpers
 // Languages: Norwegian, English, Italian. Unknown or missing → the browser's language, else English.
 const LANG_OPTIONS = [["no", "Norsk"], ["en", "English"], ["it", "Italiano"]];
@@ -1845,7 +1848,8 @@ async function pageSettings(main) {
       ${manage || u.is_admin ? `<div class="panel"><h3>${esc(T("reminders"))}</h3><p class="small muted">${esc(T("reminders_help"))}</p>
         <div class="actions">${u.is_admin ? `<button class="btn small" id="testmail">${esc(T("test_mail"))}</button>` : ""}${manage ? `<button class="btn small" id="prev">${esc(T("preview"))}</button>` : ""}${u.is_admin ? `<button class="btn small" id="send">${esc(T("send_now"))}</button>` : ""}</div>
         <pre id="remout" class="small" style="white-space:pre-wrap;margin:12px 0 0"></pre></div>` : ""}
-    </div></div>`;
+    </div></div>
+    <p class="small muted" id="appVersion" style="text-align:center;margin:20px 0 0">TotalMaint · ${esc(T("version_n", APP_VERSION))}</p>`;
   $("#logout").onclick = logout;
   $("#feedback").onclick = feedbackForm;
   $("#pform").onsubmit = async (e) => {

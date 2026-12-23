@@ -2,6 +2,9 @@
 
 Una riga per ogni modifica pubblicata. La più recente in alto.
 
+## 0.8.1 – 2026-12-23
+- **Versione dell'app in fondo alle Impostazioni**: è quella dei file caricati sul dispositivo, quindi si vede subito se un telefono è rimasto a una versione vecchia (anche offline).
+
 ## 0.8.0 – 2026-12-23
 - **Segnalazioni dall'app**: Impostazioni → "Segnala un problema o un'idea". L'utente scrive cosa è successo e può aggiungere fino a 3 schermate (facoltative). L'app aggiunge da sola pagina, dispositivo, versione e ultimo errore, e mostra cosa viene inviato. Possono farlo tutti, anche chi ha il ruolo di sola lettura.
 - **TotalMant Admin → Segnalazioni**: elenco con stato (nuova, in corso, risolta), note tue, schermate e risposta via e-mail. Il numero di quelle nuove è nel menu.
