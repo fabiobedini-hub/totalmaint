@@ -2,6 +2,13 @@
 
 Una riga per ogni modifica pubblicata. La più recente in alto.
 
+## 0.8.0 – 2026-12-23
+- **Segnalazioni dall'app**: Impostazioni → "Segnala un problema o un'idea". L'utente scrive cosa è successo e può aggiungere fino a 3 schermate (facoltative). L'app aggiunge da sola pagina, dispositivo, versione e ultimo errore, e mostra cosa viene inviato. Possono farlo tutti, anche chi ha il ruolo di sola lettura.
+- **TotalMant Admin → Segnalazioni**: elenco con stato (nuova, in corso, risolta), note tue, schermate e risposta via e-mail. Il numero di quelle nuove è nel menu.
+- Ogni nuova segnalazione arriva anche per e-mail (stesso SMTP dei promemoria). L'indirizzo si sceglie nella pagina Segnalazioni; se non è impostato vale quello del primo account del server. Rispondendo all'e-mail si scrive a chi ha segnalato.
+- Le schermate si possono eliminare tenendo la segnalazione. Se un account viene eliminato, spariscono anche le sue segnalazioni.
+- Nuova tabella `feedback`, creata da sola all'avvio.
+
 ## 0.7.2 – 2026-12-23
 - **Nuova attività dalla Panoramica e dal Calendario**: quando è selezionato un oggetto (es. Casa Oslo) compare il pulsante "Nuova attività", e l'attività viene creata per quell'oggetto. Con "Tutti" selezionato il pulsante non c'è. Lo vede solo chi ha il permesso di creare attività.
 - Il titolo della finestra mostra per quale oggetto si sta creando l'attività.

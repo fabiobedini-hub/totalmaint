@@ -113,6 +113,15 @@ function counterWhen(t) {
   return t.counter_left < 0 ? T("counter_over", counterVal(-t.counter_left, t.counter_unit)) : T("counter_left", counterVal(t.counter_left, t.counter_unit));
 }
 
+// For problem reports: the page the person was on and the last technical error. Kept in memory only.
+// Long codes (invitation and password links) are cut out.
+const trouble = { page: "", error: "" };
+const noteError = (text) => {
+  trouble.error = `${new Date().toLocaleTimeString("sv-SE")} ${String(text).replace(/[\w-]{20,}/g, "…")}`.slice(0, 400);
+};
+window.addEventListener("error", (e) => { if (e.message) noteError(`${e.message} (${(e.filename || "").split("/").pop()}:${e.lineno})`); });
+window.addEventListener("unhandledrejection", (e) => noteError(e.reason?.message || e.reason));
+
 async function api(path, { method = "GET", body, form } = {}) {
   const headers = {};
   if (state.token) headers.Authorization = `Bearer ${state.token}`;
@@ -122,9 +131,11 @@ async function api(path, { method = "GET", body, form } = {}) {
   let res;
   try {
     res = await fetch(path, { method, headers, body: payload });
-  } catch {
+  } catch (e) {
+    noteError(`${method} ${path} → ${e.message}`);
     throw new Error(T("error_generic"));
   }
+  if (res.status >= 500) noteError(`${method} ${path} → ${res.status}`);
   if (res.status === 401 && state.token) { logout(); throw new Error("401"); }
   if (!res.ok) {
     let msg = T("error_generic");
@@ -249,7 +260,7 @@ function fieldHtml(f, value) {
   else if (f.type === "select") {
     input = `<select id="${id}" name="${f.name}">${f.options.map(([ov, ol]) =>
       `<option value="${esc(ov)}" ${String(ov) === String(v ?? "") ? "selected" : ""}>${esc(ol)}</option>`).join("")}</select>`;
-  } else if (f.type === "file") input = `<input type="file" id="${id}" name="${f.name}" multiple>`;
+  } else if (f.type === "file") input = `<input type="file" id="${id}" name="${f.name}" ${f.accept ? `accept="${f.accept}"` : ""} multiple>`;
   else {
     const extra = f.type === "number" ? `step="${f.step || "any"}" inputmode="decimal"` : "";
     input = `<input type="${f.type || "text"}" id="${id}" name="${f.name}" value="${esc(v)}" ${f.required ? "required" : ""} ${extra} ${f.autocomplete ? `autocomplete="${f.autocomplete}"` : ""} ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ""}>`;
@@ -757,6 +768,8 @@ async function render() {
   const [, route, id] = (location.hash || "#/").split("?")[0].split("/");
   // a page that needs a number (#/task/12, #/asset/3) but got none: go to the overview instead of an error
   if ((route === "task" || route === "asset" || route === "vendor") && !/^\d+$/.test(id || "")) { location.replace("#/"); return; }
+  // settings is where the report form is, so it only counts when nothing else was opened
+  if (route !== "settings" || !trouble.page) trouble.page = location.hash || "#/";
   main.innerHTML = `<div class="loading">…</div>`;
   try {
     if (!route) await pageDashboard(main);
@@ -1744,6 +1757,36 @@ function vendorForm(v) {
 }
 
 // ---------------------------------------------------------------- settings
+// Problem or idea for the people who make TotalMaint; read in TotalMant Admin. Shows what is sent along.
+async function feedbackForm() {
+  const files = await (window.caches ? caches.keys() : Promise.resolve([])).catch(() => []);
+  const device = [navigator.userAgent, `${window.innerWidth}×${window.innerHeight}`, isStandalone() ? "installed" : "browser",
+    files.filter((k) => k.startsWith("tm-v")).join(" ")].filter(Boolean).join(" | ");
+  const sent = [[T("fb_page"), trouble.page], [T("fb_device"), device], [T("fb_error"), trouble.error || T("none")]];
+  openForm({
+    title: T("fb_title"), submitLabel: T("fb_send"),
+    fields: [
+      { name: "kind", label: T("fb_kind"), type: "select", options: [["bug", T("fb_bug")], ["idea", T("fb_idea")]] },
+      { name: "text", label: T("fb_text"), type: "textarea", required: true },
+      { name: "files", label: T("fb_shots"), type: "file", accept: "image/png,image/jpeg,image/webp" },
+    ],
+    outro: `<p class="small muted">${esc(T("fb_shots_help"))}</p>
+      <details class="small muted fb-sent"><summary>${esc(T("fb_sent_along"))}</summary><p>${esc(T("fb_who"))}</p>
+      ${sent.map(([k, v]) => `<p><b>${esc(k)}:</b> ${esc(v)}</p>`).join("")}</details>`,
+    onSubmit: async (v) => {
+      if (v.files.length > 3) throw new Error(T("fb_too_many"));
+      if (v.files.some((f) => !["image/png", "image/jpeg", "image/webp"].includes(f.type))) throw new Error(T("fb_only_images"));
+      const form = new FormData();
+      form.append("kind", v.kind); form.append("text", v.text);
+      form.append("page", trouble.page); form.append("device", device); form.append("last_error", trouble.error);
+      for (const f of v.files) form.append("files", f);
+      await api("/api/feedback", { method: "POST", form });
+      trouble.error = "";
+      toast(T("fb_thanks"));
+    },
+  });
+}
+
 async function pageSettings(main) {
   state.user = await api("/api/me");
   const u = state.user;
@@ -1796,12 +1839,15 @@ async function pageSettings(main) {
           : `<p class="small muted">${esc(T("vendors_empty"))}</p>`}</div>
       <div class="panel" id="pushPanel"><h3>${esc(T("push_title"))}</h3><p class="small muted">${esc(T("push_help"))}</p>
         <p class="small" id="pushState">…</p><div class="actions" id="pushBtns"></div></div>
+      <div class="panel"><h3>${esc(T("fb_title"))}</h3><p class="small muted">${esc(T("fb_help"))}</p>
+        <div class="actions"><button class="btn small" id="feedback">${ICON.plus}${esc(T("fb_open"))}</button></div></div>
       <div class="panel"><h3>${esc(T("install_title"))}</h3><p class="small muted">${esc(T("install_help"))}</p></div>
       ${manage || u.is_admin ? `<div class="panel"><h3>${esc(T("reminders"))}</h3><p class="small muted">${esc(T("reminders_help"))}</p>
         <div class="actions">${u.is_admin ? `<button class="btn small" id="testmail">${esc(T("test_mail"))}</button>` : ""}${manage ? `<button class="btn small" id="prev">${esc(T("preview"))}</button>` : ""}${u.is_admin ? `<button class="btn small" id="send">${esc(T("send_now"))}</button>` : ""}</div>
         <pre id="remout" class="small" style="white-space:pre-wrap;margin:12px 0 0"></pre></div>` : ""}
     </div></div>`;
   $("#logout").onclick = logout;
+  $("#feedback").onclick = feedbackForm;
   $("#pform").onsubmit = async (e) => {
     e.preventDefault();
     const v = readForm(e.target, profileFields);

@@ -49,6 +49,8 @@ const SERVER_ERRORS = [
   [/^Backup failed: (.*)$/s, (m) => T("err_backup", m[1])],
   [/^Bad file name$/, () => T("err_bad_name")],
   [/^Backup not found$/, () => T("err_no_backup")],
+  [/^Report not found$/, () => T("err_no_report")],
+  [/^Write one e-mail address$/, () => T("err_one_email")],
   [/^Type not found$/, () => T("err_no_type")],
   [/^Template not found$/, () => T("err_no_template")],
   [/^The English name is required$/, () => T("err_en_name")],
@@ -115,6 +117,7 @@ const I = {
   arrow: svg('<path d="M5 12h14M13 6l6 6-6 6"/>'),
   ext: svg('<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>'),
   lists: svg('<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01" stroke-width="2.6"/>'),
+  feedback: svg('<path d="M4 5h16v11H10l-5 4v-4H4z"/><path d="M8 9h8M8 12h5"/>'),
   up: svg('<path d="m6 15 6-6 6 6"/>'),
   down: svg('<path d="m6 9 6 6 6-6"/>'),
   trash: svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
@@ -197,10 +200,10 @@ const feed = (list, empty = T("nothing_yet")) => list.length
 const state = { authed: null, dash: null, timer: null, countdown: 60 };
 const NAV = [
   ["#/", "nav_dash", "dash"], ["#/families", "nav_families", "family"], ["#/users", "nav_users", "users"],
-  ["#/invitations", "nav_invites", "invite"], ["#/mail", "nav_mail", "mail"], ["#/lists", "nav_lists", "lists"], ["#/settings", "nav_settings", "settings"],
+  ["#/invitations", "nav_invites", "invite"], ["#/feedback", "nav_feedback", "feedback"], ["#/mail", "nav_mail", "mail"], ["#/lists", "nav_lists", "lists"], ["#/settings", "nav_settings", "settings"],
 ];
 const NAV_SYS = [["#/backups", "nav_backups", "backup"], ["#/database", "nav_database", "db"], ["#/log", "nav_log", "log"], ["#/system", "nav_system", "info"]];
-const TITLES = { "": "nav_dash", families: "nav_families", users: "nav_users", invitations: "nav_invites", mail: "nav_mail", lists: "nav_lists",
+const TITLES = { "": "nav_dash", families: "nav_families", users: "nav_users", invitations: "nav_invites", feedback: "nav_feedback", mail: "nav_mail", lists: "nav_lists",
   settings: "nav_settings", backups: "nav_backups", database: "nav_database", log: "nav_log", system: "nav_system" };
 
 async function render() {
@@ -221,7 +224,7 @@ async function render() {
     $(".top .refresh").hidden = route !== "";
     const page = { "": pageDash, families: id ? (el) => pageFamily(el, Number(id)) : pageFamilies, users: pageUsers,
       lists: id ? (el) => pageTemplate(el, id) : pageLists,
-      invitations: pageInvites, mail: pageMail, settings: pageSettings, backups: pageBackups, database: pageDatabase,
+      invitations: pageInvites, feedback: id ? (el) => pageReport(el, Number(id)) : pageFeedback, mail: pageMail, settings: pageSettings, backups: pageBackups, database: pageDatabase,
       log: pageLog, system: pageSystem }[route];
     if (!page) { location.hash = "#/"; return; }
     await page(main);
@@ -237,7 +240,7 @@ window.addEventListener("hashchange", () => {
 window.addEventListener("beforeunload", (e) => { if (state.dirty) { e.preventDefault(); e.returnValue = ""; } });
 
 function renderShell() {
-  const link = ([h, l, i]) => `<a href="${h}">${I[i]}<span>${esc(T(l))}</span>${h === "#/invitations" ? `<span class="badge" id="badgeInv" hidden></span>` : ""}</a>`;
+  const link = ([h, l, i]) => `<a href="${h}">${I[i]}<span>${esc(T(l))}</span>${h === "#/invitations" ? `<span class="badge" id="badgeInv" hidden></span>` : h === "#/feedback" ? `<span class="badge" id="badgeFb" hidden></span>` : ""}</a>`;
   $("#app").innerHTML = `<div class="shell">
     <aside class="side"><div class="brand"><img src="icon.svg" alt=""><div>TotalMant Admin<small>${esc(T("subtitle"))}</small></div></div>
       <nav class="nav">${NAV.map(link).join("")}<h6>${esc(T("nav_system_head"))}</h6>${NAV_SYS.map(link).join("")}</nav>
@@ -277,6 +280,7 @@ async function pageDash(main) {
   const t = d.today, mo = d.month, tot = d.totals, sv = d.server;
   $("#ver").textContent = T("version_n", sv.version);
   const inv = $("#badgeInv"); if (inv) { inv.textContent = tot.open_invites; inv.hidden = !tot.open_invites; }
+  feedbackBadge(tot.new_feedback);
   const monthName = new Date().toLocaleDateString(LOCALE, { month: "long" });
   const signup = { open: T("signup_open"), code: T("signup_code"), closed: T("signup_closed") }[sv.signup] || sv.signup;
   main.innerHTML = `<div class="grid2">
@@ -313,7 +317,7 @@ async function pageDash(main) {
           ${kpi(T("families"), tot.families, null)}${kpi(T("users"), tot.users, null)}
           ${tot.blocked ? kpi(T("blocked_users"), tot.blocked, null) : ""}
           ${kpi(T("things_long"), tot.things, null)}${kpi(T("active_tasks"), tot.tasks, null)}
-          ${kpi(T("open_invites"), tot.open_invites, null)}
+          ${kpi(T("open_invites"), tot.open_invites, null)}${kpi(T("fb_new_reports"), tot.new_feedback, null)}
           ${kpi(T("attachments_n", n(tot.files)), tot.files_size, null, false, bytes)}
         </div></section>
       <section class="panel"><header><h2>${esc(T("server"))}</h2></header>
@@ -494,6 +498,87 @@ async function pageInvites(main) {
     if (!(await confirmBox(T("cancel_invite_q"), T("cancel_invite_text"), T("cancel_invite")))) return;
     try { await api(`/invitations/${b.dataset.cancel}`, { method: "DELETE" }); render(); } catch (e) { fail(e); }
   });
+}
+
+// ---------------------------------------------------------------- feedback from the app
+const FB_STATUS = ["new", "in_progress", "solved"];
+const FB_PILL = { new: "warn", in_progress: "", solved: "ok" };
+function feedbackBadge(count) { const b = $("#badgeFb"); if (b) { b.textContent = count; b.hidden = !count; } }
+// "Android, Chrome" out of the browser's long description
+function shortDevice(d) {
+  const os = /iPhone|iPad/.exec(d)?.[0] || (/Android/.test(d) ? "Android" : /Windows/.test(d) ? "Windows" : /Mac OS/.test(d) ? "Mac" : /Linux/.test(d) ? "Linux" : "");
+  const br = /Edg/.test(d) ? "Edge" : /SamsungBrowser/.test(d) ? "Samsung Internet" : /Firefox|FxiOS/.test(d) ? "Firefox" : /Chrome|CriOS/.test(d) ? "Chrome" : /Safari/.test(d) ? "Safari" : "";
+  return [os, br].filter(Boolean).join(", ") || "–";
+}
+
+async function pageFeedback(main) {
+  const d = await api("/feedback");
+  feedbackBadge(d.reports.filter((r) => r.status === "new").length);
+  const filter = state.fbFilter || "open";
+  const list = d.reports.filter((r) => filter === "all" || (filter === "open" ? r.status !== "solved" : r.status === filter));
+  main.innerHTML = `<div class="toolbar"><select id="fbFilter" aria-label="${esc(T("status"))}">${[["open", T("fb_not_solved")], ...FB_STATUS.map((s) => [s, T(`fb_${s}`)]), ["all", T("fb_all")]].map(([k, l]) =>
+        `<option value="${k}" ${k === filter ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
+      <span class="muted small">${esc(T("fb_n", list.length, d.reports.length))}</span></div>
+    <section class="panel">${list.length ? `<div class="tablewrap"><table class="t"><thead><tr><th>#</th><th>${esc(T("fb_report"))}</th><th>${esc(T("fb_from"))}</th>
+      <th>${esc(T("fb_device"))}</th><th>${esc(T("status"))}</th><th>${esc(T("sent"))}</th></tr></thead><tbody>
+      ${list.map((r) => `<tr class="click" data-id="${r.id}"><td>${r.id}</td>
+        <td><a href="#/feedback/${r.id}"><b>${esc(r.text.length > 110 ? `${r.text.slice(0, 110)}…` : r.text)}</b></a>
+          <div class="small muted">${esc(T(`fb_${r.kind}`))}${r.shots.length ? ` · ${esc(T("fb_n_shots", r.shots.length))}` : ""}</div></td>
+        <td>${esc(r.user?.name || "–")}<div class="small muted">${esc(r.group_name || "")}</div></td>
+        <td>${esc(shortDevice(r.device))}<div class="small muted">${esc(r.app_version)}</div></td>
+        <td><span class="pill ${FB_PILL[r.status]}">${esc(T(`fb_${r.status}`))}</span></td><td>${esc(ago(r.created_at))}</td></tr>`).join("")}</tbody></table></div>`
+      : `<div class="empty">${esc(d.reports.length ? T("fb_none_here") : T("fb_empty"))}</div>`}</section>
+    <section class="panel" style="margin-top:14px"><header><h2>${esc(T("fb_mail_title"))}</h2></header><form class="body" id="fbMail">
+      <label class="field"><span>${esc(T("fb_mail_label"))}</span><input type="email" name="email" value="${esc(d.email)}" style="max-width:360px"></label>
+      <p class="small muted">${esc(d.mail ? T("fb_mail_help") : T("fb_mail_off"))}</p><button class="btn primary">${esc(T("save"))}</button></form></section>`;
+  $("#fbFilter").onchange = (e) => { state.fbFilter = e.target.value; pageFeedback(main).catch(fail); };
+  $$("tr[data-id]", main).forEach((tr) => tr.onclick = () => { location.hash = `#/feedback/${tr.dataset.id}`; });
+  $("#fbMail").onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api("/feedback/email", { method: "POST", body: { email: e.target.email.value.trim() } }); toast(T("saved")); } catch (err) { fail(err); }
+  };
+}
+
+async function pageReport(main, id) {
+  const d = await api("/feedback");
+  feedbackBadge(d.reports.filter((x) => x.status === "new").length);
+  const r = d.reports.find((x) => x.id === id);
+  if (!r) throw new Error(T("err_no_report"));
+  const fact = (k, v) => `<dt>${esc(k)}</dt><dd>${v}</dd>`;
+  main.innerHTML = `<a class="crumb" href="#/feedback">← ${esc(T("nav_feedback"))}</a>
+    <div class="headline"><h2>${esc(T(`fb_${r.kind}`))} #${r.id}</h2><span class="pill ${FB_PILL[r.status]}">${esc(T(`fb_${r.status}`))}</span><span style="flex:1"></span>
+      ${r.user ? `<a class="btn" href="mailto:${encodeURIComponent(r.user.email)}?subject=${encodeURIComponent(`TotalMaint #${r.id}`)}">${I.mail}${esc(T("fb_reply"))}</a>` : ""}
+      <button class="btn danger" id="del">${esc(T("delete"))}</button></div>
+    <div class="grid2"><div class="stack">
+      <section class="panel"><header><h2>${esc(T("fb_report"))}</h2></header><div class="body fb-text">${esc(r.text)}</div></section>
+      ${r.shots.length ? `<section class="panel"><header><h2>${esc(T("fb_shots"))}</h2><span class="grow"></span><button class="btn small danger" id="delShots">${esc(T("fb_del_shots"))}</button></header>
+        <div class="body fb-shots">${r.shots.map((s, i) => `<a href="/api/feedback/shots/${s}" target="_blank" rel="noopener"><img src="/api/feedback/shots/${s}" alt="${esc(T("fb_shot_n", i + 1))}"></a>`).join("")}</div></section>` : ""}
+    </div><div class="stack">
+      <section class="panel"><header><h2>${esc(T("fb_follow"))}</h2></header><form class="body" id="fbForm">
+        <label class="field"><span>${esc(T("status"))}</span><select name="status">${FB_STATUS.map((s) => `<option value="${s}" ${s === r.status ? "selected" : ""}>${esc(T(`fb_${s}`))}</option>`).join("")}</select></label>
+        <label class="field"><span>${esc(T("fb_note"))}</span><textarea name="note" rows="4" maxlength="5000">${esc(r.note)}</textarea></label>
+        <button class="btn primary">${esc(T("save"))}</button></form></section>
+      <section class="panel"><header><h2>${esc(T("fb_details"))}</h2></header><dl class="facts">
+        ${fact(T("fb_from"), r.user ? `${esc(r.user.name)}<div class="small muted">${esc(r.user.email)}</div>` : "–")}
+        ${fact(T("family"), r.group_id ? `<a href="#/families/${r.group_id}">${esc(r.group_name)}</a>` : "–")}
+        ${fact(T("sent"), esc(dt(r.created_at)))}${fact(T("fb_page"), `<span class="mono">${esc(r.page || "–")}</span>`)}
+        ${fact(T("fb_version"), esc(r.app_version))}${fact(T("language"), esc(r.lang.toUpperCase()))}
+        ${fact(T("fb_last_error"), `<span class="mono">${esc(r.last_error || "–")}</span>`)}
+        ${fact(T("fb_device"), `${esc(shortDevice(r.device))}<div class="small muted">${esc(r.device)}</div>`)}</dl></section>
+    </div></div>`;
+  $("#fbForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    try { await api(`/feedback/${id}`, { method: "PUT", body: { status: f.elements.status.value, note: f.elements.note.value } }); toast(T("saved")); render(); } catch (err) { fail(err); }
+  };
+  $("#delShots")?.addEventListener("click", async () => {
+    if (!(await confirmBox(T("fb_del_shots"), T("fb_del_shots_text"), T("delete")))) return;
+    try { await api(`/feedback/${id}/shots`, { method: "DELETE" }); toast(T("deleted")); render(); } catch (e) { fail(e); }
+  });
+  $("#del").onclick = async () => {
+    if (!(await confirmBox(T("fb_del_q"), T("fb_del_text"), T("delete")))) return;
+    try { await api(`/feedback/${id}`, { method: "DELETE" }); toast(T("deleted")); location.hash = "#/feedback"; } catch (e) { fail(e); }
+  };
 }
 
 // ---------------------------------------------------------------- e-mail

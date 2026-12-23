@@ -148,6 +148,18 @@ window.ADMIN_I18N = {
     err_unknown_kind: "Tipo di oggetto sconosciuto", err_no_tasks: "Un modello ha bisogno di almeno un'attività",
     err_en_text: (what) => `${what}: il testo in inglese è obbligatorio`,
     err_every: (n) => `Attività ${n}: "Ogni" deve essere un numero intero da 1 a 1000`, err_season: (n) => `Attività ${n}: la data fissa non è valida`,
+    // feedback
+    nav_feedback: "Segnalazioni", kind_feedback: "Segnalazione", fb_new_reports: "Segnalazioni nuove", fb_bug: "Problema", fb_idea: "Idea",
+    fb_new: "nuova", fb_in_progress: "in corso", fb_solved: "risolta", fb_not_solved: "Da risolvere", fb_all: "Tutte",
+    fb_n: (a, b) => `${a} di ${b}`, fb_n_shots: (n) => n === 1 ? "1 schermata" : `${n} schermate`, fb_shot_n: (n) => `Schermata ${n}`,
+    fb_report: "Segnalazione", fb_from: "Da", fb_device: "Dispositivo", fb_page: "Pagina", fb_version: "Versione", fb_last_error: "Ultimo errore",
+    fb_none_here: "Nessuna segnalazione con questo stato", fb_empty: "Ancora nessuna segnalazione. Gli utenti le inviano dall'app: Impostazioni → Segnala un problema o un'idea.",
+    fb_mail_title: "E-mail per le nuove segnalazioni", fb_mail_label: "Manda a (vuoto = nessuna e-mail)",
+    fb_mail_help: "Rispondendo all'e-mail scrivi direttamente a chi ha fatto la segnalazione.", fb_mail_off: "L'e-mail (SMTP) non è configurata: per ora le segnalazioni si vedono solo qui.",
+    fb_reply: "Rispondi via e-mail", fb_shots: "Schermate", fb_del_shots: "Elimina schermate", fb_del_shots_text: "Le schermate vengono cancellate, la segnalazione resta.",
+    fb_follow: "Stato e note", fb_note: "Note tue (l'utente non le vede)", fb_details: "Dettagli",
+    fb_del_q: "Eliminare la segnalazione?", fb_del_text: "Vengono cancellate anche le schermate. Non si può annullare.",
+    err_no_report: "Segnalazione non trovata", err_one_email: "Scrivi un solo indirizzo e-mail",
   },
 
   en: {
@@ -283,6 +295,18 @@ window.ADMIN_I18N = {
     err_unknown_kind: "Unknown type of thing", err_no_tasks: "A template needs at least one task",
     err_en_text: (what) => `${what}: the English text is required`,
     err_every: (n) => `Task ${n}: "Every" must be a whole number from 1 to 1000`, err_season: (n) => `Task ${n}: the fixed date is not valid`,
+    // feedback
+    nav_feedback: "Feedback", kind_feedback: "Feedback", fb_new_reports: "New reports", fb_bug: "Problem", fb_idea: "Idea",
+    fb_new: "new", fb_in_progress: "in progress", fb_solved: "solved", fb_not_solved: "Not solved", fb_all: "All",
+    fb_n: (a, b) => `${a} of ${b}`, fb_n_shots: (n) => n === 1 ? "1 screenshot" : `${n} screenshots`, fb_shot_n: (n) => `Screenshot ${n}`,
+    fb_report: "Report", fb_from: "From", fb_device: "Device", fb_page: "Page", fb_version: "Version", fb_last_error: "Last error",
+    fb_none_here: "No reports with this status", fb_empty: "No reports yet. Users send them from the app: Settings → Report a problem or an idea.",
+    fb_mail_title: "E-mail for new reports", fb_mail_label: "Send to (empty = no e-mail)",
+    fb_mail_help: "Replying to the e-mail writes straight to the person who sent the report.", fb_mail_off: "E-mail (SMTP) is not set up: for now reports only show up here.",
+    fb_reply: "Reply by e-mail", fb_shots: "Screenshots", fb_del_shots: "Delete screenshots", fb_del_shots_text: "The screenshots are deleted, the report stays.",
+    fb_follow: "Status and notes", fb_note: "Your notes (the user can't see them)", fb_details: "Details",
+    fb_del_q: "Delete this report?", fb_del_text: "Its screenshots are deleted too. This can't be undone.",
+    err_no_report: "Report not found", err_one_email: "Write one e-mail address",
   },
 
   no: {
@@ -418,5 +442,17 @@ window.ADMIN_I18N = {
     err_unknown_kind: "Ukjent type ting", err_no_tasks: "En mal trenger minst én oppgave",
     err_en_text: (what) => `${what}: den engelske teksten må fylles ut`,
     err_every: (n) => `Oppgave ${n}: "Hver" må være et helt tall fra 1 til 1000`, err_season: (n) => `Oppgave ${n}: den faste datoen er ikke gyldig`,
+    // feedback
+    nav_feedback: "Tilbakemeldinger", kind_feedback: "Tilbakemelding", fb_new_reports: "Nye tilbakemeldinger", fb_bug: "Feil", fb_idea: "Idé",
+    fb_new: "ny", fb_in_progress: "under arbeid", fb_solved: "løst", fb_not_solved: "Ikke løst", fb_all: "Alle",
+    fb_n: (a, b) => `${a} av ${b}`, fb_n_shots: (n) => n === 1 ? "1 skjermbilde" : `${n} skjermbilder`, fb_shot_n: (n) => `Skjermbilde ${n}`,
+    fb_report: "Melding", fb_from: "Fra", fb_device: "Enhet", fb_page: "Side", fb_version: "Versjon", fb_last_error: "Siste feil",
+    fb_none_here: "Ingen meldinger med denne statusen", fb_empty: "Ingen tilbakemeldinger ennå. Brukerne sender dem fra appen: Innstillinger → Meld en feil eller en idé.",
+    fb_mail_title: "E-post om nye tilbakemeldinger", fb_mail_label: "Send til (tomt = ingen e-post)",
+    fb_mail_help: "Svarer du på e-posten, skriver du rett til den som sendte meldingen.", fb_mail_off: "E-post (SMTP) er ikke satt opp: foreløpig vises meldingene bare her.",
+    fb_reply: "Svar på e-post", fb_shots: "Skjermbilder", fb_del_shots: "Slett skjermbilder", fb_del_shots_text: "Skjermbildene slettes, meldingen blir værende.",
+    fb_follow: "Status og notater", fb_note: "Dine notater (brukeren ser dem ikke)", fb_details: "Detaljer",
+    fb_del_q: "Slette denne meldingen?", fb_del_text: "Skjermbildene slettes også. Dette kan ikke angres.",
+    err_no_report: "Fant ikke meldingen", err_one_email: "Skriv én e-postadresse",
   },
 };

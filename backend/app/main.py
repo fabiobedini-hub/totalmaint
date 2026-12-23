@@ -12,7 +12,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import api, ical, lists, push, reminders
+from . import api, feedback, ical, lists, push, reminders
 from .config import APP_VERSION, DATABASE_URL, FRONTEND_DIR
 from .db import Base, SessionLocal, add_missing_columns, engine, link_part_suppliers, link_template_texts
 from .permissions import migrate_to_groups
@@ -57,6 +57,7 @@ app = FastAPI(title="TotalMaint", version=APP_VERSION, lifespan=lifespan)
 app.include_router(api.router)
 app.include_router(reminders.router)
 app.include_router(push.router)
+app.include_router(feedback.router)
 app.include_router(ical.router)
 
 

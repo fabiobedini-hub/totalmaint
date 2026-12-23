@@ -24,6 +24,7 @@ KINDS = {
     "mail_failed": "E-mail failed",
     "reminders": "Reminder run",
     "push": "Phone notifications",
+    "feedback": "Feedback",
     "backup": "Backup",
     "admin": "Admin action",
     "admin_login": "Admin console log-in",

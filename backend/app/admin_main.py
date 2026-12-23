@@ -32,7 +32,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import events, lists
+from . import events, feedback, lists
 from . import models as m
 from .api import _new_reset, _purge_asset, signup_settings
 from .config import (ADMIN_ALLOW_NETS, ADMIN_DIR, ADMIN_PASSWORD, ADMIN_SESSION_HOURS, ADMINER_URL, APP_VERSION,
@@ -271,6 +271,7 @@ def dashboard(_: bool = Depends(admin_session), db: Session = Depends(get_db)):
             "blocked": _count(db, select(func.count(m.User.id)).where(m.User.blocked.is_(True))),
             "things": _count(db, select(func.count(m.Asset.id))),
             "tasks": _count(db, select(func.count(m.Task.id)).where(m.Task.active.is_(True))),
+            "new_feedback": _count(db, select(func.count(m.Feedback.id)).where(m.Feedback.status == "new")),
             "open_invites": _count(db, select(func.count(m.Invitation.id)).where(
                 m.Invitation.accepted_at.is_(None), m.Invitation.expires_at >= datetime.utcnow())),
             "files": files, "files_size": size,
@@ -376,6 +377,7 @@ def delete_family(group_id: int, _: bool = Depends(admin_session), db: Session =
     for u in members:
         if not memberships_of(db, u.id):
             gone.append(u.email)
+            feedback.purge_user_feedback(db, u.id)
             db.delete(u)
         elif u.current_group_id == group_id:
             u.current_group_id = None
@@ -452,10 +454,96 @@ def delete_user(user_id: int, _: bool = Depends(admin_session), db: Session = De
         db.delete(mem)
     db.flush()
     email = u.email
+    feedback.purge_user_feedback(db, u.id)
     db.delete(u)
     events.log(db, "admin", f"Deleted account {email}" + (f" and family {', '.join(names)}" if names else ""))
     db.commit()
     return {"ok": True, "families_deleted": names}
+
+
+# ---------------------------------------------------------------- feedback (bug reports and ideas from the app)
+def _feedback(db: Session, feedback_id: int) -> m.Feedback:
+    f = db.get(m.Feedback, feedback_id)
+    if f is None:
+        raise HTTPException(404, "Report not found")
+    return f
+
+
+@router.get("/feedback")
+def feedback_list(_: bool = Depends(admin_session), db: Session = Depends(get_db)):
+    names = _group_names(db)
+    shots: dict[int, list[int]] = {}
+    for fid, aid in db.execute(select(m.Attachment.entity_id, m.Attachment.id).where(
+            m.Attachment.entity_type == "feedback").order_by(m.Attachment.id)):
+        shots.setdefault(fid, []).append(aid)
+    rows = db.execute(select(m.Feedback, m.User).outerjoin(m.User, m.User.id == m.Feedback.user_id)
+                      .order_by(m.Feedback.created_at.desc(), m.Feedback.id.desc())).all()
+    address, chosen = feedback.recipient(db)
+    return {
+        "email": address, "email_chosen": chosen, "mail": bool(SMTP_HOST),
+        "reports": [{"id": f.id, "kind": f.kind, "text": f.text, "status": f.status, "note": f.note, "page": f.page,
+                     "device": f.device, "last_error": f.last_error, "lang": f.lang, "app_version": f.app_version,
+                     "created_at": f.created_at.isoformat() + "Z", "shots": shots.get(f.id, []),
+                     "user": {"id": u.id, "name": u.name, "email": u.email} if u else None,
+                     "group_id": f.group_id, "group_name": names.get(f.group_id)} for f, u in rows],
+    }
+
+
+class FeedbackIn(BaseModel):
+    status: str
+    note: str = Field(default="", max_length=5000)
+
+
+@router.put("/feedback/{feedback_id}")
+def feedback_update(feedback_id: int, body: FeedbackIn, _: bool = Depends(admin_session), db: Session = Depends(get_db)):
+    f = _feedback(db, feedback_id)
+    if body.status not in feedback.STATUSES:
+        raise HTTPException(400, "Unknown status")
+    f.status, f.note = body.status, body.note.strip()
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/feedback/{feedback_id}")
+def feedback_delete(feedback_id: int, _: bool = Depends(admin_session), db: Session = Depends(get_db)):
+    f = _feedback(db, feedback_id)
+    feedback.delete_shots(db, f.id)
+    db.delete(f)
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/feedback/{feedback_id}/shots")
+def feedback_delete_shots(feedback_id: int, _: bool = Depends(admin_session), db: Session = Depends(get_db)):
+    """Screenshots can show private things: remove them and keep the report."""
+    n = feedback.delete_shots(db, _feedback(db, feedback_id).id)
+    db.commit()
+    return {"ok": True, "deleted": n}
+
+
+@router.get("/feedback/shots/{attachment_id}")
+def feedback_shot(attachment_id: int, _: bool = Depends(admin_session), db: Session = Depends(get_db)):
+    a = db.get(m.Attachment, attachment_id)
+    # only screenshots of reports: a family's own files stay out of the console
+    if a is None or a.entity_type != "feedback" or not (UPLOAD_DIR / a.stored_name).exists():
+        raise HTTPException(404, "Screenshot not found")
+    return FileResponse(UPLOAD_DIR / a.stored_name, media_type=a.content_type, headers={"X-Content-Type-Options": "nosniff"})
+
+
+class FeedbackMailIn(BaseModel):
+    email: str = Field(default="", max_length=200)
+
+
+@router.post("/feedback/email")
+def feedback_email(body: FeedbackMailIn, _: bool = Depends(admin_session), db: Session = Depends(get_db)):
+    """Where new reports are e-mailed; empty = nowhere, they only show up here."""
+    address = body.email.strip()
+    if address and (address.count("@") != 1 or any(c.isspace() or c in ",;<>" for c in address)):
+        raise HTTPException(400, "Write one e-mail address")
+    db.merge(m.Setting(key=feedback.EMAIL_KEY, value=address))
+    events.log(db, "admin", f"Feedback e-mails go to {address or 'nobody'}")
+    db.commit()
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------- invitations

@@ -16,6 +16,8 @@ Role         = a named set of permissions inside a group (Owner, Admin, Creator,
 Membership   = user X is in group Y with role Z (one person can be in several groups)
 Invitation   = an e-mailed one-time link that adds someone to a group with a role
 
+Feedback     = a bug report or idea sent from the app; read in TotalMant Admin
+
 ThingKind    = the types of thing (home, car, boat …) offered when adding a thing; edited in TotalMant Admin
 TemplateDef  = a predefined bundle of components and tasks for one kind; edited in TotalMant Admin
 """
@@ -360,6 +362,26 @@ class Attachment(Base):
     size: Mapped[int] = mapped_column(Integer)
     uploaded_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     uploaded_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class Feedback(Base):
+    """A bug report or an idea sent from the app; read in TotalMant Admin. Screenshots are attachments
+    with entity_type "feedback", which the app itself never hands out."""
+    __tablename__ = "feedback"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    group_id: Mapped[Optional[int]] = mapped_column(ForeignKey("groups.id", ondelete="SET NULL"), nullable=True)
+    kind: Mapped[str] = mapped_column(String(10))  # bug | idea
+    text: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(12), default="new", index=True)  # new | in_progress | solved
+    note: Mapped[str] = mapped_column(Text, default="")  # the administrator's own notes
+    # added by the app
+    page: Mapped[str] = mapped_column(String(200), default="")
+    device: Mapped[str] = mapped_column(String(500), default="")
+    last_error: Mapped[str] = mapped_column(String(500), default="")
+    lang: Mapped[str] = mapped_column(String(5), default="en")
+    app_version: Mapped[str] = mapped_column(String(20), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
 class ThingKind(Base):

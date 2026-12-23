@@ -171,6 +171,13 @@ window.I18N = {
     reset_link_btn: "Link for a new password", reset_link_label: "Link",
     reset_link_help: "When they've forgotten their password: send them this link, and they choose a new one themselves.",
     reset_link_ready: (n, h) => `Send this link to ${n}. It works once, for ${h} hours.`, read_only: "Your role can look at this but not change it.",
+    // feedback
+    fb_title: "Report a problem or an idea", fb_help: "Something doesn't work, or you miss something? Tell us here.", fb_open: "Write a report",
+    fb_kind: "What is it about?", fb_bug: "Something doesn't work", fb_idea: "An idea or a wish", fb_text: "Describe what happened, or what you would like",
+    fb_shots: "Screenshots (optional, up to 3)", fb_shots_help: "Whoever runs the server can see the screenshots: check that they show nothing private.",
+    fb_sent_along: "What is sent along", fb_who: "Your name, e-mail address and family, the app version, and:",
+    fb_page: "Page", fb_device: "Device", fb_error: "Last error", fb_send: "Send", fb_thanks: "Thank you! Your report has been sent.",
+    fb_too_many: "At most 3 screenshots", fb_only_images: "Screenshots must be PNG, JPEG or WebP pictures",
   },
   no: {
     app: "TotalMaint",
@@ -343,6 +350,13 @@ window.I18N = {
     reset_link_btn: "Lenke for nytt passord", reset_link_label: "Lenke",
     reset_link_help: "Når de har glemt passordet: send dem denne lenken, så velger de nytt selv.",
     reset_link_ready: (n, h) => `Send denne lenken til ${n}. Den virker én gang, i ${h} timer.`, read_only: "Rollen din kan se dette, men ikke endre det.",
+    // feedback
+    fb_title: "Meld en feil eller en idé", fb_help: "Er det noe som ikke virker, eller noe du savner? Si fra her.", fb_open: "Skriv en melding",
+    fb_kind: "Hva gjelder det?", fb_bug: "Noe virker ikke", fb_idea: "En idé eller et ønske", fb_text: "Beskriv hva som skjedde, eller hva du ønsker deg",
+    fb_shots: "Skjermbilder (valgfritt, opptil 3)", fb_shots_help: "Den som driver serveren, kan se skjermbildene: sjekk at de ikke viser noe privat.",
+    fb_sent_along: "Dette sendes med", fb_who: "Navnet ditt, e-postadressen og familien, appversjonen, og:",
+    fb_page: "Side", fb_device: "Enhet", fb_error: "Siste feil", fb_send: "Send", fb_thanks: "Takk! Meldingen er sendt.",
+    fb_too_many: "Høyst 3 skjermbilder", fb_only_images: "Skjermbilder må være PNG, JPEG eller WebP",
   },
   it: {
     app: "TotalMaint",
@@ -515,5 +529,12 @@ window.I18N = {
     reset_link_btn: "Link per una nuova password", reset_link_label: "Link",
     reset_link_help: "Quando hanno dimenticato la password: mandagli questo link e ne scelgono una nuova da soli.",
     reset_link_ready: (n, h) => `Manda questo link a ${n}. Funziona una volta, per ${h} ore.`, read_only: "Il tuo ruolo può vedere questo, ma non cambiarlo.",
+    // feedback
+    fb_title: "Segnala un problema o un'idea", fb_help: "Qualcosa non funziona o ti manca qualcosa? Scrivilo qui.", fb_open: "Scrivi una segnalazione",
+    fb_kind: "Di cosa si tratta?", fb_bug: "Qualcosa non funziona", fb_idea: "Un'idea o un desiderio", fb_text: "Descrivi cosa è successo, o cosa vorresti",
+    fb_shots: "Schermate (facoltative, fino a 3)", fb_shots_help: "Chi gestisce il server può vedere le schermate: controlla che non mostrino niente di privato.",
+    fb_sent_along: "Cosa viene inviato insieme", fb_who: "Il tuo nome, l'indirizzo e-mail e la famiglia, la versione dell'app, e:",
+    fb_page: "Pagina", fb_device: "Dispositivo", fb_error: "Ultimo errore", fb_send: "Invia", fb_thanks: "Grazie! La segnalazione è stata inviata.",
+    fb_too_many: "Al massimo 3 schermate", fb_only_images: "Le schermate devono essere immagini PNG, JPEG o WebP",
   },
 };

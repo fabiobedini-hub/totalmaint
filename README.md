@@ -79,6 +79,9 @@ solved on the NAS with Tailscale or the reverse proxy (see below).
   home network and Tailscale only, its own `ADMIN_PASSWORD`): dashboard, families, users
   (password link, block, delete), invitations, e-mail log, sign-up settings, backups, database.
   Locally: `run_admin.bat` → <http://localhost:8001>. Code: `backend/app/admin_main.py` + `admin/`.
+* **Feedback**: Settings → *Report a problem or an idea*. The app adds the page, device, version and last
+  error; screenshots are optional. Read them in TotalMant Admin → *Feedback* (status, notes, reply);
+  new ones are e-mailed to the address set there. Code: `backend/app/feedback.py`.
 * **Multiple users** with their own language (Norwegian / English / Italian) and "only my tasks".
 * **E-mail reminders** once a day (configure SMTP in `.env`; without it they are only logged).
 

@@ -26,6 +26,7 @@ from .services import (asset_total_cost, calendar_events, completion_out, part_o
 from .permissions import (ALL, PERMISSIONS, Ctx, clean, group_asset_ids, group_ctx, memberships_of, new_group,
                           require)
 from .reminders import send_invitation, send_password_reset
+from .feedback import purge_user_feedback
 from . import lists
 
 router = APIRouter(prefix="/api")
@@ -445,6 +446,7 @@ def delete_user(user_id: int, ctx: Ctx = Depends(require("members.manage")), db:
     db.flush()
     events.log(db, "member_removed", f"{ctx.user.email} removed {user.email} from {ctx.group.name}", ctx.user, ctx.group.id)
     if not memberships_of(db, user.id):
+        purge_user_feedback(db, user.id)
         db.delete(user)
     elif user.current_group_id == ctx.group.id:
         user.current_group_id = None

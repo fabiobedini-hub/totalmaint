@@ -527,3 +527,8 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--f
 .season-period { display: grid; grid-template-columns: auto 64px 1fr; gap: 6px 8px; align-items: center; margin: 0 0 12px 28px; max-width: 360px; }
 @media (max-width: 520px) { .season-period { margin-left: 0; } }
 [hidden] { display: none !important; }
+
+/* ---------- problem report: what is sent along ---------- */
+.fb-sent { margin-top: 10px; }
+.fb-sent summary { cursor: pointer; }
+.fb-sent p { margin: 6px 0 0; overflow-wrap: anywhere; }
