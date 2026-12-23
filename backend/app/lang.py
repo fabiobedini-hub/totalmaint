@@ -16,7 +16,7 @@ def pick(lang: str | None, en, no, it):
 
 
 def default_group_name(lang: str | None) -> str:
-    return pick(lang, "Family", "Familien", "Famiglia")
+    return pick(lang, "My group", "Min gruppe", "Il mio gruppo")
 
 
 def localized(stored: str | None, i18n: str | None, lang: str | None) -> str | None:

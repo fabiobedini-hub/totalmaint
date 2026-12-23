@@ -156,12 +156,12 @@ docker compose logs --tail 100 app
 
 ## F. TotalMant Admin (la console per te)
 
-È un'app separata per chi gestisce il server: famiglie, utenti, inviti, e-mail, impostazioni, backup e database.
+È un'app separata per chi gestisce il server: gruppi, utenti, inviti, e-mail, impostazioni, backup e database.
 Usa lo stesso database di TotalMaint, ma ha **una sua porta e una sua password** e risponde **solo dalla rete di casa e da Tailscale**.
 
 | Porta | Cosa | Chi ci arriva |
 |---|---|---|
-| 8080 | TotalMaint (l'app delle famiglie) | tutti quelli che inviti / condividi |
+| 8080 | TotalMaint (l'app degli utenti) | tutti quelli che inviti / condividi |
 | 8081 | **TotalMant Admin** | solo tu: rete di casa e il tuo Tailscale |
 | 8082 | Adminer (tabelle del database, a mano) | solo dalla rete di casa |
 

@@ -72,11 +72,11 @@ solved on the NAS with Tailscale or the reverse proxy (see below).
   everything. All checks are in `backend/app/permissions.py`.
 * **Invitations** by e-mail: a one-time link valid for `INVITE_DAYS` (14). Without SMTP the app
   shows the link to copy.
-* **Register a new family** from the log-in screen: the person names the family and becomes its
+* **Create a new group** from the log-in screen: the person names the group and becomes its
   owner. `SIGNUP=closed` in `.env` switches this off (invitations only); `SIGNUP_CODE` makes it
-  need a code you hand out. Someone with an account adds another family under Settings → New family.
+  need a code you hand out. Someone with an account adds another group under Settings → New group.
 * **TotalMant Admin**, a separate console for whoever runs the server (port 8081 on the NAS,
-  home network and Tailscale only, its own `ADMIN_PASSWORD`): dashboard, families, users
+  home network and Tailscale only, its own `ADMIN_PASSWORD`): dashboard, groups, users
   (password link, block, delete), invitations, e-mail log, sign-up settings, backups, database.
   Locally: `run_admin.bat` → <http://localhost:8001>. Code: `backend/app/admin_main.py` + `admin/`.
 * **Feedback**: Settings → *Report a problem or an idea*. The app adds the page, device, version and last

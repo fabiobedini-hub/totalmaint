@@ -25,7 +25,7 @@ def member(api, client, email, role_key):
 # ---------- the first user ----------
 def test_setup_makes_owner_of_a_family_group(api):
     me = api.get("/api/me")
-    assert me["group"]["name"] == "Family"
+    assert me["group"]["name"] == "My group"
     assert me["role"]["key"] == "owner" and me["is_owner"] is True
     assert "assets.create" in me["permissions"] and "roles.manage" in me["permissions"]
     assert [r["key"] for r in api.get("/api/roles")] == ["owner", "admin", "creator", "viewer"]
@@ -161,7 +161,7 @@ def test_logged_in_user_starts_another_family(api, client, monkeypatch):
     g = api.post("/api/groups", {"name": "Hytta"})
     me = api.get("/api/me")
     assert me["group"]["id"] == g["id"] and me["is_owner"] is True
-    assert sorted(x["name"] for x in me["groups"]) == ["Family", "Hytta"]
+    assert sorted(x["name"] for x in me["groups"]) == ["Hytta", "My group"]
     assert api.get("/api/assets") == []  # the new family starts empty
     from app import api as api_module
     monkeypatch.setattr(api_module, "SIGNUP_ENABLED", False)
@@ -201,7 +201,7 @@ def test_invite_new_person(api, client):
     assert inv["email"] == "guest@test.no" and inv["mailed"] is False and "/#/invite/" in inv["link"]
     token = inv["link"].rsplit("/", 1)[1]
     info = client.get(f"/api/invite/{token}").json()
-    assert info == {"group_name": "Family", "email": "guest@test.no", "role_name": "Viewer",
+    assert info == {"group_name": "My group", "email": "guest@test.no", "role_name": "Viewer",
                     "invited_by": "Fabio", "has_account": False}
     r = client.post(f"/api/invite/{token}/accept", json={"name": "Guest", "password": "secret123"})
     assert r.status_code == 200, r.text
@@ -222,18 +222,18 @@ def test_invite_existing_account_into_second_group(api, client, monkeypatch):
     r = client.post(f"/api/invite/{token}/accept", json={"password": "secret123"})
     me = Api(client, r.json()["token"]).get("/api/me")
     assert me["group"]["name"] == "Boat club" and me["role"]["key"] == "creator"
-    assert sorted(g["name"] for g in me["groups"]) == ["Boat club", "Family"]
+    assert sorted(g["name"] for g in me["groups"]) == ["Boat club", "My group"]
     # switching back
-    family = next(g for g in me["groups"] if g["name"] == "Family")
+    family = next(g for g in me["groups"] if g["name"] == "My group")
     api.post("/api/me/group", {"group_id": family["id"]})
-    assert api.get("/api/me")["group"]["name"] == "Family"
+    assert api.get("/api/me")["group"]["name"] == "My group"
     # the header picks a group for one request too
     club = next(g for g in me["groups"] if g["name"] == "Boat club")
     assert api.get("/api/me", headers={"X-Group-Id": str(club["id"])})["group"]["name"] == "Boat club"
     # removing them from the club keeps the account
     uid = me["id"]
     other.delete(f"/api/users/{uid}")
-    assert api.get("/api/me")["group"]["name"] == "Family"
+    assert api.get("/api/me")["group"]["name"] == "My group"
 
 
 def test_expired_and_cancelled_invites(api, client):
@@ -271,11 +271,11 @@ def test_existing_data_becomes_the_family_group(client):
                         is_admin=True, ical_token=new_ical_token())
         db.add_all([fabio, wife, helper, m.Asset(name="Hus"), m.Vendor(company="Rørlegger")])
         db.commit()
-        assert "Familien" in migrate_to_groups(db)
+        assert "Min gruppe" in migrate_to_groups(db)
         assert migrate_to_groups(db) is None  # second start: nothing to do
     f = login(client, "fabio@test.no")
     me = f.get("/api/me")
-    assert me["group"]["name"] == "Familien" and me["is_owner"] is True
+    assert me["group"]["name"] == "Min gruppe" and me["is_owner"] is True
     assert [x["name"] for x in f.get("/api/assets")] == ["Hus"]
     assert [v["company"] for v in f.get("/api/vendors")] == ["Rørlegger"]
     by_mail = {u["email"]: u["role_key"] for u in f.get("/api/users")}

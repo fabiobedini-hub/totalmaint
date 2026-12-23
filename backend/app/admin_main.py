@@ -311,7 +311,7 @@ def families(_: bool = Depends(admin_session), db: Session = Depends(get_db)):
 def family(group_id: int, _: bool = Depends(admin_session), db: Session = Depends(get_db)):
     g = db.get(m.Group, group_id)
     if g is None:
-        raise HTTPException(404, "Family not found")
+        raise HTTPException(404, "Group not found")
     ids = select(m.Asset.id).where(m.Asset.group_id == g.id)
     logins = _last_login(db)
     kinds = dict(db.execute(select(m.Asset.kind, func.count(m.Asset.id)).where(m.Asset.group_id == g.id)
@@ -369,7 +369,7 @@ def delete_family(group_id: int, _: bool = Depends(admin_session), db: Session =
     family lose their account too (they could no longer use the app)."""
     g = db.get(m.Group, group_id)
     if g is None:
-        raise HTTPException(404, "Family not found")
+        raise HTTPException(404, "Group not found")
     name, members = g.name, [x.user for x in g.memberships]
     purge_group(db, g)
     db.flush()
@@ -381,7 +381,7 @@ def delete_family(group_id: int, _: bool = Depends(admin_session), db: Session =
             db.delete(u)
         elif u.current_group_id == group_id:
             u.current_group_id = None
-    events.log(db, "admin", f"Deleted family {name}" + (f" and account(s) {', '.join(gone)}" if gone else ""))
+    events.log(db, "admin", f"Deleted group {name}" + (f" and account(s) {', '.join(gone)}" if gone else ""))
     db.commit()
     return {"ok": True, "accounts_deleted": gone}
 
@@ -444,7 +444,7 @@ def delete_user(user_id: int, _: bool = Depends(admin_session), db: Session = De
             owned.append(mem.group.name)
     if owned:
         raise HTTPException(400, f"{u.name} is the only owner of {', '.join(owned)}, which has other members: "
-                                 "they hand it over in the app first (Settings → Make owner), or delete the family")
+                                 "they hand it over in the app first (Settings → Make owner), or delete the group")
     names = [g.name for g in alone]
     for g in alone:
         purge_group(db, g)
@@ -456,7 +456,7 @@ def delete_user(user_id: int, _: bool = Depends(admin_session), db: Session = De
     email = u.email
     feedback.purge_user_feedback(db, u.id)
     db.delete(u)
-    events.log(db, "admin", f"Deleted account {email}" + (f" and family {', '.join(names)}" if names else ""))
+    events.log(db, "admin", f"Deleted account {email}" + (f" and group {', '.join(names)}" if names else ""))
     db.commit()
     return {"ok": True, "families_deleted": names}
 
@@ -648,7 +648,7 @@ def set_signup(body: SignupIn, _: bool = Depends(admin_session), db: Session = D
         _set(db, "signup_code", code if body.mode == "code" else "")
     db.flush()
     mode, code = signup_settings(db)
-    events.log(db, "admin", f"Registration of new families: {mode}" + (" (with code)" if code else ""))
+    events.log(db, "admin", f"Registration of new groups: {mode}" + (" (with code)" if code else ""))
     db.commit()
     return {"signup_mode": mode, "signup_code": code}
 

@@ -10,8 +10,8 @@ from . import models as m
 
 KINDS = {
     "setup": "First account",
-    "signup": "New family registered",
-    "family_created": "Extra family created",
+    "signup": "New group registered",
+    "family_created": "Extra group created",
     "login": "Log-in",
     "login_blocked": "Blocked account tried to log in",
     "invite_sent": "Invitation",

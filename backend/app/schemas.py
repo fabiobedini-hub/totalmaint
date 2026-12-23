@@ -23,7 +23,7 @@ class SetupIn(BaseModel):
     email: str = Field(min_length=3, max_length=200)
     password: str = Field(min_length=6, max_length=200)
     lang: Lang = "en"
-    group_name: Optional[str] = Field(default=None, max_length=100)  # "Family" when left empty
+    group_name: Optional[str] = Field(default=None, max_length=100)  # "My group" when left empty
 
 
 class SignupIn(SetupIn):

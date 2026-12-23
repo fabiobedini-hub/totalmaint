@@ -130,7 +130,7 @@ def auth_status(db: Session = Depends(get_db)):
 def _check_signup_code(db: Session, code: str) -> None:
     mode, wanted = signup_settings(db)
     if mode == "closed":
-        raise HTTPException(403, "Registering new families is switched off; ask for an invitation")
+        raise HTTPException(403, "Registering new groups is switched off; ask for an invitation")
     if wanted and not secrets.compare_digest((code or "").strip(), wanted):
         raise HTTPException(403, "Wrong sign-up code")
 
@@ -157,7 +157,7 @@ def signup(body: s.SignupIn, db: Session = Depends(get_db)):
     _check_signup_code(db, body.code)
     email = body.email.lower().strip()
     if db.scalar(select(m.User).where(m.User.email == email)):
-        raise HTTPException(400, "This e-mail already has an account: log in and add the new family under Settings")
+        raise HTTPException(400, "This e-mail already has an account: log in and add the new group under Settings")
     user = m.User(name=body.name, email=email, lang=body.lang, password_hash=hash_password(body.password),
                   ical_token=new_ical_token())
     db.add(user)

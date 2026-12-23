@@ -90,7 +90,7 @@ def test_reset_link_block_and_delete_user(api, client, admin):
     # delete: their lonely family goes too
     r = admin.delete(f"/api/users/{uid}").json()
     assert r["families_deleted"] == ["Familien Nordmann"]
-    assert [f["name"] for f in admin.get("/api/families").json()] == ["Family"]
+    assert [f["name"] for f in admin.get("/api/families").json()] == ["My group"]
 
 
 def test_only_owner_with_members_must_hand_over(api, client, admin):

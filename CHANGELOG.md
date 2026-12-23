@@ -2,6 +2,10 @@
 
 Una riga per ogni modifica pubblicata. La più recente in alto.
 
+## 0.8.2 – 2026-12-23
+- **"Famiglia" diventa "Gruppo"** (en: Group, no: Gruppe) nell'app, in TotalMant Admin e nelle e-mail delle segnalazioni: va bene anche per aziende, amici o un circolo nautico. Nella pagina di accesso ora c'è "Nuovo qui? Crea un gruppo".
+- Cambiano solo i testi: i gruppi esistenti tengono il loro nome e i loro dati. Un nuovo gruppo senza nome si chiama "Il mio gruppo".
+
 ## 0.8.1 – 2026-12-23
 - **Versione dell'app in fondo alle Impostazioni**: è quella dei file caricati sul dispositivo, quindi si vede subito se un telefono è rimasto a una versione vecchia (anche offline).
 

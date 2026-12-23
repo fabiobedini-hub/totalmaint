@@ -4,7 +4,7 @@
 # Copy .env.example to .env first and set at least POSTGRES_PASSWORD and SECRET_KEY
 # (and ADMIN_PASSWORD for the TotalMant Admin console).
 #
-#   8080  TotalMaint, the app for the families
+#   8080  TotalMaint, the app for the users
 #   8081  TotalMant Admin, the console for you (home network and your Tailscale only)
 #   8082  Adminer, raw database tables (home network only; log in with POSTGRES_PASSWORD)
 #

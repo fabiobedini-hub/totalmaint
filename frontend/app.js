@@ -3,7 +3,7 @@
 "use strict";
 
 // Version of the app files on this device (shown in Settings). Keep equal to APP_VERSION in backend/app/config.py.
-const APP_VERSION = "0.8.1";
+const APP_VERSION = "0.8.2";
 
 // ---------------------------------------------------------------- state & helpers
 // Languages: Norwegian, English, Italian. Unknown or missing → the browser's language, else English.

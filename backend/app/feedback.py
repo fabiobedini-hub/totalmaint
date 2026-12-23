@@ -101,7 +101,7 @@ def notify(feedback_id: int) -> None:
             msg["Reply-To"] = user.email  # answering the e-mail answers the person
         facts = [
             (pick(lang, "From", "Fra", "Da"), f"{user.name} <{user.email}>" if user else "–"),
-            (pick(lang, "Family", "Familie", "Famiglia"), group.name if group else "–"),
+            (pick(lang, "Group", "Gruppe", "Gruppo"), group.name if group else "–"),
             (pick(lang, "Page", "Side", "Pagina"), f.page or "–"),
             (pick(lang, "Version", "Versjon", "Versione"), f.app_version),
             (pick(lang, "Device", "Enhet", "Dispositivo"), f.device or "–"),
