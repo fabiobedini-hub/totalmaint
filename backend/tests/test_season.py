@@ -54,17 +54,17 @@ def test_overdue_in_pause_is_paused_not_overdue(api):
     a = api.asset()
     today = date.today()
     t = api.task(a["id"], "Old job", interval_value=1, interval_unit="years",
-                 next_due=(today - timedelta(days=20)).isoformat())
+                 next_due=(today - timedelta(days=40)).isoformat())
     assert t["status"] == "overdue"
-    # the pause covers today (whole month) but not the old due date when that was last month
+    # the pause covers today (whole month) but not the old due date (40 days ago: always an earlier month)
     body = {k: t[k] for k in ("title", "interval_value", "interval_unit", "next_due")}
     body["skip_months"] = [today.month]
     t2 = api.put(f"/api/tasks/{t['id']}", body)
     due = date.fromisoformat(t2["next_due"])
-    if due.month != today.month:  # due date was before this month: stays, shown as paused
-        assert t2["status"] == "paused"
-        dash = api.get("/api/dashboard")
-        assert all(x["id"] != t["id"] for x in dash["overdue"])
+    assert due == today - timedelta(days=40)  # stays, shown as paused
+    assert t2["status"] == "paused"
+    dash = api.get("/api/dashboard")
+    assert all(x["id"] != t["id"] for x in dash["overdue"])
 
 
 def test_bad_pauses_are_refused(api):

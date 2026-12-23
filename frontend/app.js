@@ -808,6 +808,20 @@ function bindAssetChips(root, rerender) {
   }
 }
 
+// "Add task" for the selected thing (or the only one there is); nothing while "All" is selected
+const chosenAssetId = (assets) => state.assetFilter || (assets.length === 1 ? assets[0].id : null);
+const addTaskBtn = (assets) => chosenAssetId(assets)
+  ? `<button class="btn primary" id="addTask" data-perm="tasks.create">${ICON.plus}${esc(T("add_task"))}</button>` : "";
+function bindAddTask(root, assets) {
+  const btn = $("#addTask", root);
+  if (!btn) return;
+  btn.onclick = async () => {
+    btn.disabled = true; // a double click must not open two forms
+    try { await taskForm(await api(`/api/assets/${chosenAssetId(assets)}`)); } catch (e) { fail(e); }
+    btn.disabled = false;
+  };
+}
+
 // ---------------------------------------------------------------- dashboard
 async function pageDashboard(main) {
   const [d, assets] = await Promise.all([api(`/api/dashboard?${filterQuery()}`), loadAssetsForFilter()]);
@@ -824,7 +838,7 @@ async function pageDashboard(main) {
   main.innerHTML = `
     <div class="page-head"><div class="grow"><h1>${esc(T("nav_home"))}</h1><div class="sub">${esc(hello)}</div></div>
       <label class="check" style="margin:0"><input type="checkbox" id="mine" ${state.mine ? "checked" : ""}><span>${esc(T("only_mine"))}</span></label>
-      <button class="btn" id="printBtn">${ICON.print}${esc(T("print"))}</button></div>
+      <button class="btn" id="printBtn">${ICON.print}${esc(T("print"))}</button>${addTaskBtn(assets)}</div>
     ${assetChips(assets)}
     <div class="overview">
       <a href="#overdue"><span class="n ${d.overdue.length ? "overdue" : ""}">${d.overdue.length}</span><span class="l">${esc(T("overdue"))}</span></a>
@@ -850,6 +864,7 @@ async function pageDashboard(main) {
     </div></div>`;
   $("#mine").onchange = (e) => { state.mine = e.target.checked; localStorage.setItem("tm_mine", state.mine ? "1" : "0"); render(); };
   bindAssetChips(main, () => pageDashboard(main));
+  bindAddTask(main, assets);
   miniCalendar($("#miniCal")).catch(fail);
   $("#printBtn").onclick = () => openPrint();
   $$('.overview a[href^="#o"], .overview a[href^="#s"]').forEach((a) => a.onclick = (e) => {
@@ -1139,7 +1154,7 @@ async function taskForm(asset, task, { container = null } = {}) {
   let resolveVendor = async () => null;
   let readSeason = () => ({});
   const back = openForm({
-    title: task ? T("edit") : T("add_task"),
+    title: task ? T("edit") : `${T("add_task")}: ${asset.name}`,
     fields, values,
     container: inline ? container : null,
     // on the task page, "created by" and the files are already shown next to the form
@@ -1546,7 +1561,7 @@ async function pageCalendar(main) {
   }
   const monthDays = Object.keys(byDay).filter((k) => k.slice(0, 7) === iso(base).slice(0, 7)).sort();
   main.innerHTML = `<div class="page-head"><div class="grow"><h1>${esc(T("calendar_title"))}</h1></div>
-      <button class="btn" id="printBtn">${ICON.print}${esc(T("print"))}</button></div>
+      <button class="btn" id="printBtn">${ICON.print}${esc(T("print"))}</button>${addTaskBtn(assets)}</div>
     ${assetChips(assets)}
     <div class="cal-head"><h2>${esc(monthName)}</h2>
       <button class="btn small" id="prev" aria-label="${esc(T("prev"))}">‹</button>
@@ -1562,6 +1577,7 @@ async function pageCalendar(main) {
       <button class="btn ghost small" id="reset" style="margin-top:8px">${esc(T("reset_link"))}</button></div>`;
   const move = (n) => { state.calMonth = new Date(base.getFullYear(), base.getMonth() + n, 1); pageCalendar(main); };
   bindAssetChips(main, () => pageCalendar(main));
+  bindAddTask(main, assets);
   $("#printBtn").onclick = () => {
     // print the month on screen
     const last = new Date(base.getFullYear(), base.getMonth() + 1, 0);

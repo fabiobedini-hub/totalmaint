@@ -2,6 +2,11 @@
 
 Una riga per ogni modifica pubblicata. La più recente in alto.
 
+## 0.7.2 – 2026-12-23
+- **Nuova attività dalla Panoramica e dal Calendario**: quando è selezionato un oggetto (es. Casa Oslo) compare il pulsante "Nuova attività", e l'attività viene creata per quell'oggetto. Con "Tutti" selezionato il pulsante non c'è. Lo vede solo chi ha il permesso di creare attività.
+- Il titolo della finestra mostra per quale oggetto si sta creando l'attività.
+- Corretto un test automatico (pausa stagionale) che falliva dal 21 di ogni mese e bloccava `pubblica.bat`.
+
 ## 0.7.1 – 2026-12-20
 - **Corretto**: le attività e i componenti creati da un modello restavano nella lingua di chi li aveva aggiunti, anche cambiando lingua nelle impostazioni. Ora titolo, descrizione e nome del componente seguono la lingua di chi legge: nell'app, nel calendario, nel feed iCal, nelle e-mail di promemoria e nelle notifiche sul telefono.
 - Se modifichi il titolo o la descrizione di un'attività (o il nome di un componente), il tuo testo resta com'è in tutte le lingue. Salvare senza cambiare il testo non lo blocca.
